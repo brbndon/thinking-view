@@ -3,6 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "description": "Read-only inspector for pi session files — browse conversations, watch live sessions, and read the model's reasoning as ember-glow blocks.",
+  "author": "Branalytic",
   "engines": {
     "node": ">=22.6.0"
   },
