@@ -78,10 +78,10 @@ npm run dev
   generates a ready-made prompt for a new agent session: the agent reads the
   transcript from the local JSON API and either determines intent, runs a
   performance post-mortem (why the assistant did well or poorly, with every
-  claim evidence-cited), explains it in plain language, produces a resume
-  brief, runs a security review, or writes release notes. The home page has a
-  matching "archive prompt" for the whole store and per-project prompts for
-  each directory group.
+  claim evidence-cited), distills a ready-to-save SKILL.md draft, explains
+  it in plain language, produces a resume brief, runs a security review, or
+  writes release notes. The home page has a matching "archive prompt" for the
+  whole store and per-project prompts for each directory group.
 - **UI scale** — the zoom control in the top bar (90–125%, default 110%)
   scales the whole interface; your choice is remembered across visits and
   stacks with your browser's own zoom.
@@ -100,9 +100,12 @@ The generated prompt always contains:
   session when forked)
 - grounding rules (cite evidence, distinguish plans from actions, say when
   the data is ambiguous, never invent)
-- the variant's task: **determine intent**, **post-mortem**,
+- the variant's task: **determine intent**, **post-mortem**, **skill draft**,
   **explain like I'm new**, **resume this work**, **security review**, or
   **release notes**.
+- the skill-draft variant emits a complete, validated SKILL.md (rules with
+  triggers, safeguards, and a provenance section to delete after review),
+  meant to be saved to `~/.pi/agent/skills/<name>/SKILL.md`.
 
 The archive prompt (`⧉ copy archive prompt` on the home page) does the same
 for the whole store via `GET /api/sessions`; each project group has its own

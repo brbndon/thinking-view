@@ -12,7 +12,7 @@ const base = {
 };
 
 test("sessionPrompt: every variant points the agent at the local API", () => {
-  for (const v of ["explain", "intent", "resume", "postmortem"] as const) {
+  for (const v of ["explain", "intent", "resume", "postmortem", "skill"] as const) {
     const p = sessionPrompt(base, v);
     assert.match(p, /http:\/\/127\.0\.0\.1:3000\/api\/sessions\/abc_123/);
     assert.match(p, /read-only/);
@@ -65,6 +65,20 @@ test("sessionPrompt: postmortem variant asks for verdict, causes, and refusals",
   assert.match(p, /Cite evidence for every claim/);
   assert.match(p, /would have done better — do not guess/);
   assert.notEqual(p, sessionPrompt(base, "intent"));
+});
+
+test("sessionPrompt: skill variant emits a valid SKILL.md draft", () => {
+  const p = sessionPrompt(base, "skill");
+  assert.match(p, /SKILL\.md/);
+  assert.match(p, /fenced markdown code block/);
+  assert.match(p, /~\/\.pi\/agent\/skills\//);
+  assert.match(p, /lowercase a-z, 0-9, hyphens only/);
+  assert.match(p, /Use when\.\.\./);
+  assert.match(p, /DELETE THIS SECTION BEFORE SAVING/);
+  assert.match(p, /proven \/ suggested/);
+  assert.match(p, /NON-APPLICABILITY/);
+  assert.match(p, /at most 8 rules and safeguards/);
+  assert.notEqual(p, sessionPrompt(base, "postmortem"));
 });
 
 test("sessionPrompt: new variants exist and are distinct", () => {

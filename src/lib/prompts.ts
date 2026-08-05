@@ -13,7 +13,8 @@ export type SessionPromptVariant =
   | "resume"
   | "security"
   | "notes"
-  | "postmortem";
+  | "postmortem"
+  | "skill";
 
 export interface SessionPromptInput {
   /** e.g. "http://127.0.0.1:3000" — use window.location.origin at runtime */
@@ -57,6 +58,31 @@ const VARIANTS: Record<
       "6. COMPETING EXPLANATIONS — where evidence is weak or ambiguous, give the alternative readings and the single observation that would disambiguate them.",
       "7. NEXT SESSION — the two or three concrete changes most likely to improve the next session (prompt phrasing, model choice, a skill, a workflow change), each tied to a cited success or failure above.",
       "Cite evidence for every claim: entry ids, quoted reasoning excerpts, tool call ids. Never smooth over a failure or inflate a success to make the session look better or worse than it was.",
+    ].join("\n"),
+  },
+  skill: {
+    label: "Skill draft",
+    desc: "a reusable SKILL.md distilled from this session",
+    body: [
+      "Distill this session into a ready-to-save pi skill (SKILL.md) that encodes what worked and what failed, so the next session starts smarter.",
+      "Output ONE fenced markdown code block containing the complete SKILL.md, preceded by one line naming the skill and its save path (~/.pi/agent/skills/<name>/SKILL.md).",
+      "",
+      "Extraction rules:",
+      "- Only patterns that repeat in this session or are clearly generalizable. Repeated wins become rules; repeated mistakes and recovery moves become safeguards. Exclude speculative one-off observations.",
+      "- Every rule and safeguard states: TRIGGER (when it applies), ACTION (what to do), and NON-APPLICABILITY (when it does not apply).",
+      "- Phrase rules positively — state the target behavior; keep a prohibition only for a hard guardrail.",
+      "- Never invent capabilities the session did not use.",
+      "",
+      "Frontmatter (must validate):",
+      "- name: lowercase a-z, 0-9, hyphens only; 1-64 chars; no leading, trailing, or consecutive hyphens; derived from the project or the dominant pattern.",
+      "- description: max 1024 chars; front-load one leading word and include explicit trigger phrasing (\"Use when...\") so the skill fires reliably.",
+      "",
+      "Structure:",
+      "- One short section naming the leading word and what the skill governs (1-3 sentences).",
+      "- RULES — the repeated wins, as steps with checkable completion criteria or flat reference.",
+      "- SAFEGUARDS — guardrails from this session's failures.",
+      "- PROVENANCE — a section at the end, prefixed with \"DELETE THIS SECTION BEFORE SAVING:\", listing each rule's evidence: entry ids, quoted reasoning or tool excerpts, and a confidence label (proven / suggested). The skill body itself stays citation-free.",
+      "- Keep the file lean: no filler, no generic advice the agent would follow anyway, at most 8 rules and safeguards combined.",
     ].join("\n"),
   },
   explain: {

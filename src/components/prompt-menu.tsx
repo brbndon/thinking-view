@@ -17,6 +17,11 @@ const VARIANTS: { value: SessionPromptVariant; label: string; desc: string }[] =
     desc: "why the assistant did well or poorly, evidence-cited",
   },
   {
+    value: "skill",
+    label: "Skill draft",
+    desc: "a reusable SKILL.md distilled from this session",
+  },
+  {
     value: "explain",
     label: "Explain like I'm new",
     desc: "plain-language recap for someone unfamiliar with AI assistants",
