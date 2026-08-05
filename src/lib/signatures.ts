@@ -18,6 +18,10 @@ export interface FailureSignatures {
   redoLoops: number;
   /** tool name → duplicated invocations, descending, capped at 10 */
   redoTools: [string, number][];
+  /** redo loops whose final attempt succeeded — recovery moves that worked */
+  recoveries: number;
+  /** tool name → resolved redo loops, descending, capped at 10 */
+  recoveryTools: [string, number][];
   /** file path → call count for paths touched by >= 3 file-touching tool calls */
   churnFiles: [string, number][];
   compactions: number;
@@ -31,10 +35,12 @@ export interface ArchiveFailureSignatures {
   failedCalls: number;
   errorOutputs: number;
   redoLoops: number;
+  recoveries: number;
   compactions: number;
   offMainEntries: number;
   topFailedTools: [string, number][];
   topRedoTools: [string, number][];
+  topRecoveryTools: [string, number][];
   topChurnFiles: [string, number][];
 }
 
@@ -88,8 +94,15 @@ function sortedDesc(map: Map<string, number>, cap: number): [string, number][] {
 
 export function computeFailureSignatures(entries: ParsedEntry[]): FailureSignatures {
   const failedByTool = new Map<string, number>();
-  const redoByKey = new Map<string, { name: string; count: number }>();
+  const redoByKey = new Map<string, { name: string; count: number; succeeded?: boolean }>();
   const churnByPath = new Map<string, number>();
+  // pair tool calls with their results: toolCallId → succeeded (no result = unknown)
+  const results = new Map<string, boolean>();
+  for (const e of entries) {
+    if (e.role === "toolResult" && e.toolCallId) {
+      results.set(e.toolCallId, e.isError !== true);
+    }
+  }
   let failedCalls = 0;
   let errorOutputs = 0;
   let compactions = 0;
@@ -121,6 +134,8 @@ export function computeFailureSignatures(entries: ParsedEntry[]): FailureSignatu
         const hit = redoByKey.get(key);
         if (hit) hit.count++;
         else redoByKey.set(key, { name: "bash", count: 1 });
+        const cur = redoByKey.get(key);
+        if (cur) cur.succeeded = e.exitCode === 0;
       }
     }
 
@@ -129,6 +144,8 @@ export function computeFailureSignatures(entries: ParsedEntry[]): FailureSignatu
       const hit = redoByKey.get(key);
       if (hit) hit.count++;
       else redoByKey.set(key, { name: t.name, count: 1 });
+      const cur = redoByKey.get(key);
+      if (cur && results.has(t.id)) cur.succeeded = results.get(t.id);
       const p = pathFromArgs(t.name, t.arguments ?? {});
       if (p) churnByPath.set(p, (churnByPath.get(p) ?? 0) + 1);
     }
@@ -136,10 +153,14 @@ export function computeFailureSignatures(entries: ParsedEntry[]): FailureSignatu
 
   let redoLoops = 0;
   const redoByTool = new Map<string, number>();
-  for (const { name, count } of redoByKey.values()) {
+  const recoveryByTool = new Map<string, number>();
+  for (const { name, count, succeeded } of redoByKey.values()) {
     if (count >= 2) {
       redoLoops += count - 1;
       redoByTool.set(name, (redoByTool.get(name) ?? 0) + count - 1);
+      if (succeeded === true) {
+        recoveryByTool.set(name, (recoveryByTool.get(name) ?? 0) + 1);
+      }
     }
   }
 
@@ -151,6 +172,8 @@ export function computeFailureSignatures(entries: ParsedEntry[]): FailureSignatu
     errorOutputs,
     redoLoops,
     redoTools: sortedDesc(redoByTool, CAP),
+    recoveries: [...recoveryByTool.values()].reduce((a, b) => a + b, 0),
+    recoveryTools: sortedDesc(recoveryByTool, CAP),
     churnFiles: churn.sort((a, b) => b[1] - a[1]).slice(0, CAP),
     compactions,
     branchSummaries,
@@ -163,11 +186,13 @@ export function aggregateFailureSignatures(
 ): ArchiveFailureSignatures {
   const failedTools = new Map<string, number>();
   const redoTools = new Map<string, number>();
+  const recoveryTools = new Map<string, number>();
   const churn = new Map<string, number>();
   let sessionsWithFailures = 0;
   let failedCalls = 0;
   let errorOutputs = 0;
   let redoLoops = 0;
+  let recoveries = 0;
   let compactions = 0;
   let offMainEntries = 0;
 
@@ -176,6 +201,7 @@ export function aggregateFailureSignatures(
     failedCalls += sig.failedCalls;
     errorOutputs += sig.errorOutputs;
     redoLoops += sig.redoLoops;
+    recoveries += sig.recoveries;
     compactions += sig.compactions;
     offMainEntries += sig.offMainEntries;
     if (sig.failedCalls + sig.errorOutputs > 0) sessionsWithFailures++;
@@ -184,6 +210,9 @@ export function aggregateFailureSignatures(
     }
     for (const [tool, n] of sig.redoTools) {
       redoTools.set(tool, (redoTools.get(tool) ?? 0) + n);
+    }
+    for (const [tool, n] of sig.recoveryTools) {
+      recoveryTools.set(tool, (recoveryTools.get(tool) ?? 0) + n);
     }
     for (const [p, n] of sig.churnFiles) {
       churn.set(p, (churn.get(p) ?? 0) + n);
@@ -195,10 +224,12 @@ export function aggregateFailureSignatures(
     failedCalls,
     errorOutputs,
     redoLoops,
+    recoveries,
     compactions,
     offMainEntries,
     topFailedTools: sortedDesc(failedTools, 5),
     topRedoTools: sortedDesc(redoTools, 5),
+    topRecoveryTools: sortedDesc(recoveryTools, 5),
     topChurnFiles: sortedDesc(churn, 5),
   };
 }

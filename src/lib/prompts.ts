@@ -186,8 +186,8 @@ export function overviewPrompt(origin: string): string {
     "You are analyzing the session archive of pi, a local AI coding assistant, served by a local read-only website (Thinking View).",
     "",
     `Read the index yourself: ${origin}/api/sessions  (JSON — one object with sessions, models, dirs, totals, and failureSignatures).`,
-    "Every session object carries a signatures field: failedCalls, failedTools, errorOutputs, redoLoops, redoTools, churnFiles, compactions, branchSummaries, offMainEntries.",
-    "The failureSignatures aggregate sums these across the archive: sessionsWithFailures, failedCalls, errorOutputs, redoLoops, compactions, offMainEntries, topFailedTools, topRedoTools, topChurnFiles.",
+    "Every session object carries a signatures field: failedCalls, failedTools, errorOutputs, redoLoops, redoTools, recoveryTools, churnFiles, compactions, branchSummaries, offMainEntries.",
+    "The failureSignatures aggregate sums these across the archive: sessionsWithFailures, failedCalls, errorOutputs, redoLoops, recoveries, compactions, offMainEntries, topFailedTools, topRedoTools, topRecoveryTools, topChurnFiles.",
     "The API is strictly read-only.",
     "",
     "Begin with one line summarizing the archive: sessions, total tokens, total cost, failed tool calls, and the most recent session.",
@@ -211,7 +211,7 @@ export function projectPrompt(origin: string, dir: string): string {
     "",
     `Read the index yourself: ${origin}/api/sessions  (JSON — one object with sessions, models, dirs, totals, and failureSignatures).`,
     `Only consider sessions whose \`cwd\` is exactly: \`${dir}\``,
-    "Each session object carries a signatures field (failedCalls, failedTools, errorOutputs, redoLoops, redoTools, churnFiles, compactions, branchSummaries, offMainEntries).",
+    "Each session object carries a signatures field (failedCalls, failedTools, errorOutputs, redoLoops, redoTools, recoveryTools, churnFiles, compactions, branchSummaries, offMainEntries).",
     "The API is strictly read-only.",
     "",
     "Begin with one line summarizing that project's sessions: count, total tokens, total cost, most recent.",
@@ -224,5 +224,40 @@ export function projectPrompt(origin: string, dir: string): string {
     "5. COST — total tokens and estimated cost for this project.",
     "",
     "Ground every claim in the data and cite session titles or ids. If something is unclear, say so.",
+  ].join("\n");
+}
+
+/** Archive-level skill draft: distills a SKILL.md from patterns that recur
+ *  across the whole store, backed by the signature stats. */
+export function archiveSkillPrompt(origin: string): string {
+  return [
+    "You are distilling a reusable pi skill (SKILL.md) from the session archive of pi, a local AI coding assistant, served by a local read-only website (Thinking View).",
+    "",
+    `Read the index yourself: ${origin}/api/sessions  (JSON — one object with sessions, models, dirs, totals, and failureSignatures).`,
+    "Every session object carries a signatures field: failedCalls, failedTools, errorOutputs, redoLoops, redoTools, recoveryTools, churnFiles, compactions, branchSummaries, offMainEntries.",
+    "The failureSignatures aggregate sums these across the archive: sessionsWithFailures, failedCalls, errorOutputs, redoLoops, recoveries, compactions, offMainEntries, topFailedTools, topRedoTools, topRecoveryTools, topChurnFiles.",
+    `Fetch individual sessions (${origin}/api/sessions/<id>) only when you need detail the index does not carry.`,
+    "The API is strictly read-only.",
+    "",
+    "Output ONE fenced markdown code block containing a complete SKILL.md, preceded by one line naming the skill and its save path (~/.pi/agent/skills/<name>/SKILL.md).",
+    "",
+    "Extraction rules:",
+    "- A pattern qualifies only when it recurs in at least two independent sessions. One-off failures and single-session wins do not become rules.",
+    "- Repeated failures and futile redo loops become safeguards; redo loops that eventually succeeded (recoveryTools) become recovery guidance; the habits of clean sessions become rules.",
+    "- If the archive spans unrelated projects, focus on the project with the most sessions and say so in the provenance section.",
+    "- Every rule and safeguard states: TRIGGER (when it applies), ACTION (what to do), and NON-APPLICABILITY (when it does not apply).",
+    "- Phrase rules positively — state the target behavior; keep a prohibition only for a hard guardrail.",
+    "- Never invent capabilities or patterns the data does not support.",
+    "",
+    "Frontmatter (must validate):",
+    "- name: lowercase a-z, 0-9, hyphens only; 1-64 chars; no leading, trailing, or consecutive hyphens; derived from the dominant project or pattern.",
+    "- description: max 1024 chars; front-load one leading word and include explicit trigger phrasing (\"Use when...\") so the skill fires reliably.",
+    "",
+    "Structure:",
+    "- One short section naming the leading word and what the skill governs (1-3 sentences).",
+    "- RULES — repeated wins, as steps with checkable completion criteria or flat reference.",
+    "- SAFEGUARDS — guardrails from repeated failures.",
+    "- PROVENANCE — a section at the end, prefixed with \"DELETE THIS SECTION BEFORE SAVING:\", listing each rule's evidence: session titles or ids, the session counts behind it, and a confidence label (strong: 3+ sessions, moderate: 2 sessions, suggested: inferred). The skill body itself stays citation-free.",
+    "- Keep the file lean: no filler, no generic advice the agent would follow anyway, at most 10 rules and safeguards combined.",
   ].join("\n");
 }

@@ -25,6 +25,8 @@ const EMPTY_SIG: FailureSignatures = {
   errorOutputs: 0,
   redoLoops: 0,
   redoTools: [],
+  recoveries: 0,
+  recoveryTools: [],
   churnFiles: [],
   compactions: 0,
   branchSummaries: 0,
@@ -145,6 +147,38 @@ test("signatures: counts compactions, branch summaries, and off-main entries", (
   assert.equal(sig.failedCalls, 1);
 });
 
+test("signatures: redo loops whose final attempt succeeded are recoveries", () => {
+  const sig = computeFailureSignatures([
+    entry({ role: "bashExecution", command: "npm run build", exitCode: 1, output: "error" }),
+    entry({ role: "bashExecution", command: "npm run build", exitCode: 0, output: "ok" }),
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "a", name: "bash", arguments: { command: "npm test" } }],
+    }),
+    entry({ role: "toolResult", toolCallId: "a", toolName: "bash", isError: true }),
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "b", name: "bash", arguments: { command: "npm test" } }],
+    }),
+    entry({ role: "toolResult", toolCallId: "b", toolName: "bash", isError: false, text: "ok" }),
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "c", name: "bash", arguments: { command: "npm run lint" } }],
+    }),
+    entry({ role: "toolResult", toolCallId: "c", toolName: "bash", isError: true, text: "error" }),
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "d", name: "bash", arguments: { command: "npm run lint" } }],
+    }),
+    entry({ role: "toolResult", toolCallId: "d", toolName: "bash", isError: true, text: "error" }),
+  ]);
+  assert.equal(sig.redoLoops, 3); // build x2, test x2, lint x2
+  assert.equal(sig.recoveries, 2); // build + test resolved; lint never succeeded
+  assert.deepEqual(sig.recoveryTools, [
+    ["bash", 2],
+  ]);
+});
+
 test("aggregate: sums signatures and builds top lists across sessions", () => {
   const s1: FailureSignatures = {
     ...EMPTY_SIG,
@@ -153,6 +187,8 @@ test("aggregate: sums signatures and builds top lists across sessions", () => {
     errorOutputs: 1,
     redoLoops: 1,
     redoTools: [["bash", 1]],
+    recoveries: 1,
+    recoveryTools: [["bash", 1]],
     churnFiles: [["src/a.ts", 3]],
   };
   const s2: FailureSignatures = {
@@ -161,6 +197,8 @@ test("aggregate: sums signatures and builds top lists across sessions", () => {
     failedTools: [["grep", 1]],
     redoLoops: 2,
     redoTools: [["grep", 2]],
+    recoveries: 2,
+    recoveryTools: [["grep", 2]],
     churnFiles: [["src/a.ts", 4]],
     compactions: 1,
   };
@@ -169,6 +207,7 @@ test("aggregate: sums signatures and builds top lists across sessions", () => {
   assert.equal(agg.failedCalls, 3);
   assert.equal(agg.errorOutputs, 1);
   assert.equal(agg.redoLoops, 3);
+  assert.equal(agg.recoveries, 3);
   assert.equal(agg.compactions, 1);
   assert.equal(agg.offMainEntries, 0);
   assert.deepEqual(agg.topFailedTools, [
@@ -176,6 +215,10 @@ test("aggregate: sums signatures and builds top lists across sessions", () => {
     ["grep", 1],
   ]);
   assert.deepEqual(agg.topRedoTools, [
+    ["grep", 2],
+    ["bash", 1],
+  ]);
+  assert.deepEqual(agg.topRecoveryTools, [
     ["grep", 2],
     ["bash", 1],
   ]);

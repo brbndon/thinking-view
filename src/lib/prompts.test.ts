@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessionPrompt, overviewPrompt, projectPrompt } from "./prompts.ts";
+import { sessionPrompt, overviewPrompt, projectPrompt, archiveSkillPrompt } from "./prompts.ts";
 
 const base = {
   origin: "http://127.0.0.1:3000",
@@ -117,4 +117,18 @@ test("projectPrompt: scopes an agent to one project directory", () => {
   assert.match(p, /Ground every claim in the data/);
   assert.match(p, /signatures field/);
   assert.match(p, /PATTERNS/);
+});
+
+test("archiveSkillPrompt: distills a cross-session SKILL.md from the archive", () => {
+  const p = archiveSkillPrompt("http://127.0.0.1:3000");
+  assert.match(p, /\/api\/sessions\b/);
+  assert.match(p, /fenced markdown code block/);
+  assert.match(p, /at least two independent sessions/);
+  assert.match(p, /recoveryTools/);
+  assert.match(p, /topRecoveryTools/);
+  assert.match(p, /DELETE THIS SECTION BEFORE SAVING/);
+  assert.match(p, /strong: 3\+ sessions/);
+  assert.match(p, /at most 10 rules and safeguards/);
+  assert.match(p, /~\/\.pi\/agent\/skills\//);
+  assert.notEqual(p, overviewPrompt("http://127.0.0.1:3000"));
 });

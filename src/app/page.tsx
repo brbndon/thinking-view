@@ -7,7 +7,7 @@ import { fmtCost, fmtTokens } from "@/lib/format";
 import { Wordmark } from "@/components/ui";
 import { ScaleMenu } from "@/components/scale-menu";
 import { SessionRow } from "@/components/session-row";
-import { overviewPrompt, projectPrompt } from "@/lib/prompts";
+import { overviewPrompt, projectPrompt, archiveSkillPrompt } from "@/lib/prompts";
 import { copyText } from "@/lib/copy";
 
 interface ListData {
@@ -18,12 +18,12 @@ interface ListData {
   totals: { sessions: number; tokens: number; cost: number; thinkingChars: number };
 }
 
-function CopyArchivePrompt() {
+function CopyArchiveButton({ label, title, prompt }: { label: string; title: string; prompt: string }) {
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
   const copy = async () => {
     try {
-      await copyText(overviewPrompt(window.location.origin));
+      await copyText(prompt);
       setCopied(true);
       setFailed(false);
     } catch {
@@ -38,7 +38,7 @@ function CopyArchivePrompt() {
   return (
     <button
       onClick={copy}
-      title="Copy a prompt that hands your whole archive to another agent session"
+      title={title}
       className={`rounded border px-2.5 py-1 font-mono text-[10.5px] transition-colors ${
         failed
           ? "border-err/40 text-err"
@@ -47,7 +47,7 @@ function CopyArchivePrompt() {
             : "border-hairline bg-panel text-faint hover:text-mute"
       }`}
     >
-      {copied ? "copied ✓" : failed ? "copy failed" : "⧉ copy archive prompt"}
+      {copied ? "copied ✓" : failed ? "copy failed" : label}
     </button>
   );
 }
@@ -300,8 +300,17 @@ export default function IndexPage() {
         </div>
       )}
 
-      <div className="mt-16 flex justify-center">
-        <CopyArchivePrompt />
+      <div className="mt-16 flex flex-col items-center gap-2">
+        <CopyArchiveButton
+          label="⧉ copy archive prompt"
+          title="Copy a prompt that hands your whole archive to another agent session"
+          prompt={overviewPrompt(window.location.origin)}
+        />
+        <CopyArchiveButton
+          label="⧉ copy skill draft"
+          title="Distill a cross-session SKILL.md — patterns that recur across your archive"
+          prompt={archiveSkillPrompt(window.location.origin)}
+        />
       </div>
 
       <footer className="mt-4 text-center font-mono text-[10px] text-faint">
