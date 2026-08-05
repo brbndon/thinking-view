@@ -1,36 +1,232 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Thinking View
 
-## Getting Started
+A read-only inspector for [pi](https://github.com/earendil-works/pi-mono) session
+files. Browse every past conversation and watch live ones, with the model's
+reasoning rendered as collapsible ember-glow blocks alongside its answers.
 
-First, run the development server:
+Built to answer one question: **what was the model actually thinking?**
+
+> This is a local-first tool: the server binds to `127.0.0.1` only, it never
+> writes to your session files, and no data ever leaves your machine. There
+> is no account, no telemetry, no cloud.
+
+## Screenshots
+
+| Session browser | Session detail |
+| --- | --- |
+| ![Session browser](screenshots/list.png) | ![Session detail](screenshots/session.png) |
+
+| Sample session | Guide |
+| --- | --- |
+| ![Sample session](screenshots/demo.png) | ![Guide](screenshots/guide.png) |
+
+## Try it in two minutes — no pi required
+
+Thinking View reads pi session files, but you don't need pi (or any sessions
+at all) to see how it works:
+
+```bash
+npm install
+npm run sample          # generates a sample session into ./samples
+PI_SESSIONS_DIR=./samples npm run dev
+```
+
+Open http://127.0.0.1:3000 — you'll see a realistic session (reasoning
+blocks, tool calls, an abandoned branch, model switches, compaction) rendered
+through the real UI. There's also a built-in walkthrough at
+[`/guide`](http://127.0.0.1:3000/guide) and a click-through demo at
+[`/demo`](http://127.0.0.1:3000/demo).
+
+With a real pi installation, just:
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## What you get
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- **Session browser** (`/`) — all sessions grouped by project directory,
+  searchable by prompt text, filterable by model and project. Each row shows
+  models used, message count, tokens, cost, and a "% thought" bar (share of
+  written text that was reasoning).
+- **Session detail** (`/session/<id>`) — the transcript. Reasoning blocks are
+  collapsed by default; expand one to read the full chain of thought in warm
+  mono type. Tool calls and outputs are collapsible, model switches and
+  compactions are marked inline, abandoned branches are indented and tagged.
+- **Thinking only** — a trace mode that filters the timeline to just the
+  reasoning, with each conclusion dimmed beneath its thinking block.
+- **Reasoning outline** — a clickable index of every reasoning step in the
+  session (model, first line, size); jump straight to any block to read the
+  route the model took.
+- **Thinking truncation** — reasoning blocks longer than 6,000 characters
+  render only their start with a "show full reasoning" button; the "full
+  reasoning" toggle uncaps every block at once.
+- **Export** — the session page downloads the current view as Markdown:
+  the thinking trace (every reasoning block with the prompts that preceded
+  it) or the full transcript (answers, tool calls, outputs, markers).
+- **Live mode** — when a session is still being written, the page streams new
+  entries over SSE (amber flash on arrival, auto-scroll if you're at the
+  bottom, pulsing ember dot while recording).
+- **Guide** (`/guide`) — a plain-language walkthrough for people who have
+  never used an AI assistant: what a session is, what reasoning is, what
+  every element and number means, plus a glossary. Hover the small "?" marks
+  anywhere in the UI for one-line explanations of the terms.
+- **Sample session** (`/demo`) — a made-up conversation rendered through the
+  real timeline, so newcomers can click through reasoning blocks, tool calls,
+  branches, and markers before they have real sessions.
+- **Copy prompts** — on every session page, the "copy prompt" button
+  generates a ready-made prompt for a new agent session: the agent reads the
+  transcript from the local JSON API and either determines intent, explains
+  it in plain language, produces a resume brief, runs a security review, or
+  writes release notes. The home page has a matching "archive prompt" for the
+  whole store and per-project prompts for each directory group.
+- **UI scale** — the zoom control in the top bar (90–125%, default 110%)
+  scales the whole interface; your choice is remembered across visits and
+  stacks with your browser's own zoom.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Handing a session to another agent
 
-## Learn More
+Transcripts can be megabytes; pasting them into a chat is impractical.
+Instead, the copy-prompt buttons produce a self-contained prompt that points
+another agent at the local read-only API, and the agent fetches the data
+itself (one `curl`).
 
-To learn more about Next.js, take a look at the following resources:
+The generated prompt always contains:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- the exact URL of the transcript: `http://127.0.0.1:3000/api/sessions/<id>`
+- session context (title, working directory, models, start time, parent
+  session when forked)
+- grounding rules (cite evidence, distinguish plans from actions, say when
+  the data is ambiguous, never invent)
+- the variant's task: **determine intent**, **explain like I'm new**,
+  **resume this work**, **security review**, or **release notes**.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The archive prompt (`⧉ copy archive prompt` on the home page) does the same
+for the whole store via `GET /api/sessions`; each project group has its own
+`⧉ copy project prompt` scoped to one working directory.
 
-## Deploy on Vercel
+Because the server binds to 127.0.0.1, only agents on this machine can reach
+it — the prompts work as-is in any local pi session.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Auditing reasoning: outline, truncation, export
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Three features make the reasoning examinable, not just visible:
+
+- **Outline** — the panel above the transcript lists every reasoning block
+  in the current view; clicking an item scrolls to it. A quick read of the
+  "route" the model took, including abandoned branches in "all entries".
+- **Truncation** — blocks longer than 6,000 chars (`THINKING_TRUNCATE_CHARS`
+  in `src/lib/filter.ts`) render only their start with a per-block "show
+  full reasoning" button; the toolbar's "full reasoning" toggle disables the
+  cap session-wide. This also keeps huge sessions fast, since 100k-char
+  blocks never hit the DOM unless asked for.
+- **Export** — the "export" menu downloads Markdown of the current view
+  (respecting main branch / all entries and thinking-only):
+  - `thinking-<slug>.md` — the thinking trace: every reasoning block with
+    the prompt that preceded it as context, plus model markers.
+  - `transcript-<slug>.md` — the full conversation: prompts, reasoning,
+    answers, tool calls with JSON arguments, tool outputs, compaction and
+    branch summaries, labels.
+
+Both formats start with a metadata header (title, project, models, dates,
+stats) so exported files stand alone as an audit record. Code fences are
+auto-escaped so reasoning and tool output containing backticks never breaks
+the document.
+
+## How it works
+
+Pi stores every session as a JSONL file under `~/.pi/agent/sessions/`,
+organized by working directory. Each line is an entry: messages with typed
+content blocks (including `thinking` blocks — the full chain of thought is
+persisted), model changes, thinking-level changes, compactions, and branches.
+
+The server in this app is a **raw line parser**, not the pi SDK:
+
+- Only complete lines (ending in a newline) are parsed, so a file being
+  written by a live pi session is always safe to read.
+- Entries form a tree via `id`/`parentId`; the last entry is the leaf, and the
+  path from leaf to root is the "main branch".
+- Live updates: `fs.watch` on the file plus a size-polling fallback, streamed
+  to the browser as Server-Sent Events. Snapshot events are authoritative
+  (replace), delta events append. Truncation or file replacement (atomic
+  rename, in-place rewrite) is detected — by size, inode, and a tail-byte
+  sanity check — and re-emitted as an authoritative snapshot, never a delta.
+
+## Data safety
+
+**Read-only, always.** The app never writes to session files. The only
+writes in the whole codebase are to `npm` caches and Next's build output.
+
+## Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `PI_SESSIONS_DIR` | `~/.pi/agent/sessions` | Session store to inspect (relative paths work) |
+
+The UI scale (90–125%, default 110%) is a per-browser setting stored in
+`localStorage` — no environment variable needed.
+
+## API
+
+- `GET /api/sessions` — all sessions with stats, plus model/dir aggregates
+- `GET /api/sessions/<id>` — full session (id is base64url of the path
+  relative to the session dir)
+- `GET /api/sessions/<id>/stream` — SSE: `snapshot`, `delta`, `ping` events
+
+The JSON endpoints are deliberately agent-friendly: same-machine agents can
+`curl` them directly (see "Handing a session to another agent").
+
+## Testing
+
+```bash
+npm test
+```
+
+`node --test` runs the unit suite: parser fixtures for every entry kind,
+stats aggregation (including compaction/branch-summary usage), partial-line
+and truncation/replacement handling in the live watcher, path-traversal and
+symlink-escape rejection (absolute and relative store dirs), parent-cycle
+safety in tree computation, the id codec, the copyable prompt builders,
+view filtering/truncation (6,000-char boundary, surrogate-safe cuts),
+fence-safe Markdown export with branch-aware prompt pairing, and a
+demo-fixture round-trip test that keeps `buildDemoSession`'s stats and tree
+in lockstep with `parseSession`.
+
+CI (GitHub Actions) runs tests, typecheck, lint, and a production build on
+Node 22 and 24.
+
+## Layout
+
+```
+src/lib/sessions.ts        parser + store + live watcher (server-only)
+src/lib/ids.ts             client-safe id encode/decode
+src/lib/format.ts          number/date formatting
+src/lib/filter.ts          shared view logic: entry filter, truncation, anchors
+src/lib/export.ts          Markdown export builder + download helper
+src/lib/prompts.ts         copyable agent prompts (pure, client-safe)
+src/lib/demo.ts            sample-session fixture for /demo and npm run sample
+src/lib/sample.ts          fixture → pi JSONL serializer (sample data, parity test)
+src/components/            ui primitives, thinking block, timeline, rows, menus
+src/app/page.tsx           session browser
+src/app/session/[id]/      session detail + live stream
+src/app/guide/             plain-language guide
+src/app/demo/              sample session
+scripts/generate-sample.ts npm run sample — writes ./samples
+```
+
+## Known limitations
+
+- Reasoning blocks are shown whole per message; pi streams thinking deltas
+  but they are persisted only when a message completes.
+- "Live" detection uses a 90-second staleness window; a paused session shows
+  as idle until it writes again.
+- Opening a very large session transfers the full entry list twice on load
+  (the initial fetch plus the authoritative SSE snapshot) — a 25 MB session
+  is roughly a 40 MB JSON payload per load.
+- Extension `custom` entries (non-context state) are not rendered; extension
+  `custom_message` entries render when `display` is not `false`.
+- No write features (branching, resuming) — intentionally out of scope.
+
+## License
+
+MIT — see [LICENSE](LICENSE).

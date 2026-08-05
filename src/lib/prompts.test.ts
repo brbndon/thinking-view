@@ -1,0 +1,87 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { sessionPrompt, overviewPrompt, projectPrompt } from "./prompts.ts";
+
+const base = {
+  origin: "http://127.0.0.1:3000",
+  sessionId: "abc_123",
+  title: "Fix the login bug",
+  cwd: "/work/app",
+  models: ["anthropic/claude-sonnet-4", "openrouter/deepseek-v4-flash"],
+  createdAt: "2025-01-01T10:00:00Z",
+};
+
+test("sessionPrompt: every variant points the agent at the local API", () => {
+  for (const v of ["explain", "intent", "resume"] as const) {
+    const p = sessionPrompt(base, v);
+    assert.match(p, /http:\/\/127\.0\.0\.1:3000\/api\/sessions\/abc_123/);
+    assert.match(p, /read-only/);
+    assert.match(p, /Fix the login bug/);
+    assert.match(p, /\/work\/app/);
+    assert.match(p, /deepseek-v4-flash/);
+    assert.match(p, /do not ask me to paste/);
+  }
+});
+
+test("sessionPrompt: intent variant asks for intent and outcome", () => {
+  const p = sessionPrompt(base, "intent");
+  assert.match(p, /Determine the user's intent/);
+  assert.match(p, /INTENT — what was the user trying to accomplish/);
+  assert.match(p, /OUTCOME — was the intent fulfilled/);
+});
+
+test("sessionPrompt: variants differ from each other", () => {
+  const a = sessionPrompt(base, "intent");
+  const b = sessionPrompt(base, "explain");
+  const c = sessionPrompt(base, "resume");
+  assert.notEqual(a, b);
+  assert.notEqual(b, c);
+  assert.match(b, /never used an AI assistant/);
+  assert.match(c, /handoff brief/);
+});
+
+test("sessionPrompt: handles empty models list", () => {
+  const p = sessionPrompt({ ...base, models: [] }, "intent");
+  assert.match(p, /none recorded/);
+});
+
+test("sessionPrompt: parent session id is embedded when present, absent otherwise", () => {
+  const p = sessionPrompt({ ...base, parentSessionId: "parent_enc" }, "intent");
+  assert.match(p, /parent session/i);
+  assert.match(p, /\/api\/sessions\/parent_enc/);
+  const q = sessionPrompt(base, "intent");
+  assert.ok(!q.includes("parent session"), "no parent mention without a parent");
+});
+
+test("sessionPrompt: new variants exist and are distinct", () => {
+  const security = sessionPrompt(base, "security");
+  const notes = sessionPrompt(base, "notes");
+  assert.match(security, /security auditor/);
+  assert.match(security, /EXPOSURES/);
+  assert.match(notes, /release notes for the work done/);
+  assert.match(notes, /HEADLINE/);
+  assert.notEqual(security, notes);
+});
+
+test("sessionPrompt: shared rules cover scale summary and prompt-less sessions", () => {
+  const p = sessionPrompt(base, "intent");
+  assert.match(p, /one line summarizing the transcript at a glance/);
+  assert.match(p, /no user prompt/);
+  assert.match(p, /never from recency/);
+});
+
+test("overviewPrompt: points at the archive endpoint, read-only, grounded", () => {
+  const p = overviewPrompt("http://127.0.0.1:3000");
+  assert.match(p, /http:\/\/127\.0\.0\.1:3000\/api\/sessions\b/);
+  assert.match(p, /strictly read-only/);
+  assert.match(p, /Ground every claim in the data/);
+});
+
+test("projectPrompt: scopes an agent to one project directory", () => {
+  const p = projectPrompt("http://127.0.0.1:3000", "/work/app");
+  assert.match(p, /is exactly:/);
+  assert.match(p, /\/work\/app/);
+  assert.match(p, /\/api\/sessions\b/);
+  assert.match(p, /this project's sessions/);
+  assert.match(p, /Ground every claim in the data/);
+});

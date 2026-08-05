@@ -1,0 +1,181 @@
+/**
+ * Copyable prompts that hand a session (or the whole archive) to another
+ * agent. The prompts point the agent at this site's local read-only JSON
+ * API, so a multi-megabyte transcript never needs to be pasted into a chat
+ * — the agent fetches it itself with one curl.
+ *
+ * Pure string builders, client-safe (no Node builtins).
+ */
+
+export type SessionPromptVariant =
+  | "explain"
+  | "intent"
+  | "resume"
+  | "security"
+  | "notes";
+
+export interface SessionPromptInput {
+  /** e.g. "http://127.0.0.1:3000" — use window.location.origin at runtime */
+  origin: string;
+  /** url-safe session id as used in the site's routes (base64url of the path) */
+  sessionId: string;
+  title: string;
+  cwd: string;
+  models: string[];
+  createdAt: string; // ISO
+  /** url-safe id of the parent session, when this session was forked */
+  parentSessionId?: string;
+}
+
+const VARIANTS: Record<
+  SessionPromptVariant,
+  { label: string; desc: string; body: string }
+> = {
+  intent: {
+    label: "Determine intent",
+    desc: "what the user was trying to do — and where things stand",
+    body: [
+      "Determine the user's intent. Answer in four parts:",
+      "1. INTENT — what was the user trying to accomplish? State it plainly in one or two sentences.",
+      "2. WHAT HAPPENED — what the assistant actually did: steps taken, tools used, key decisions, with evidence from the transcript.",
+      "3. OUTCOME — was the intent fulfilled? What is done, what is still missing, uncertain, or blocked?",
+      "4. NEXT STEP — the single most useful thing to do next.",
+      "If the intent is ambiguous, list the plausible readings and the evidence for each.",
+    ].join("\n"),
+  },
+  explain: {
+    label: "Explain like I'm new",
+    desc: "plain-language recap for someone unfamiliar with AI assistants",
+    body: [
+      "Explain this session to a person who has never used an AI assistant. Use everyday language:",
+      "- Who was involved (the person and the AI) and what the person wanted.",
+      "- Step by step: what the assistant did, including what it was privately thinking at each step (quote short excerpts).",
+      "- What went well, what went wrong, and the final outcome.",
+      "- Define every technical term the first time you use it (model, token, reasoning, compaction, branch, tool call...).",
+    ].join("\n"),
+  },
+  resume: {
+    label: "Resume this work",
+    desc: "state, remaining steps, risks — a handoff brief",
+    body: [
+      "Produce a handoff brief for continuing this work:",
+      "1. CURRENT STATE — what exists now (files changed, commands run, artifacts produced).",
+      "2. COMPLETED — what is finished and verified.",
+      "3. OUTSTANDING — remaining work, in priority order.",
+      "4. FIRST ACTION — the concrete next step, including the exact command if one is needed.",
+      "5. RISKS — errors, failed commands, questionable decisions, or security concerns visible in the transcript.",
+    ].join("\n"),
+  },
+  security: {
+    label: "Security review",
+    desc: "exposures, risky actions, vulnerabilities",
+    body: [
+      "Review this session as a security auditor. Answer in four parts:",
+      "1. EXPOSURES — secrets, credentials, tokens, or private data visible in the transcript (prompts, reasoning, tool calls, outputs). Name where each appeared.",
+      "2. RISKY ACTIONS — commands or file operations that were destructive, irreversible, or surprising: deletes, overwrites, network calls, installs, permission changes.",
+      "3. WEAKNESSES — code, configuration, or commands produced in this session with security problems: injection risks, unsafe defaults, missing validation, exposed ports.",
+      "4. VERDICT — the single most important thing to fix first, and anything the user should stop doing immediately.",
+      "Be concrete: quote the exact command, path, or line each finding refers to.",
+    ].join("\n"),
+  },
+  notes: {
+    label: "Release notes",
+    desc: "a changelog-style summary ready to share",
+    body: [
+      "Write release notes for the work done in this session, as if shipping to users:",
+      "1. HEADLINE — one plain sentence on what this change delivers.",
+      "2. FEATURES — user-visible additions, in plain language.",
+      "3. FIXES — what was repaired or improved, briefly.",
+      "4. NOTES — anything users need to know: breaking changes, new setup steps, known limitations.",
+      "Keep it short, concrete, and jargon-free — someone skimming a changelog should get it.",
+    ].join("\n"),
+  },
+};
+
+const SHARED_RULES = [
+  "Analyze the ENTIRE transcript, including every reasoning block (the assistant's private thinking), tool calls and their outputs, compaction summaries, and abandoned-branch markers.",
+  "Ground every claim in the transcript and cite evidence (reasoning excerpts, tool outputs, entry ids).",
+  "Separate what actually happened from what was merely planned in the reasoning.",
+  "If the data is ambiguous or incomplete, say so explicitly. Never invent details.",
+  "Be concise; prefer bullet points.",
+  "Begin your answer with one line summarizing the transcript at a glance: entries, messages, tool calls, thinking blocks, compactions, branches, and total size.",
+  "If the transcript has no user prompt (an agent-only or subagent run), say so plainly; reconstruct intent from parent-session context, tool results, and file paths — never from recency or assumption alone.",
+].join("\n");
+
+function preamble(input: SessionPromptInput): string {
+  const modelList =
+    input.models.length > 0
+      ? `Models used: ${input.models.join(", ")}`
+      : "Models used: (none recorded)";
+  return [
+    "You are analyzing a recorded session of pi, a local AI coding assistant that runs on this machine.",
+    "",
+    "Read the data yourself from a local read-only website (Thinking View) — do not ask me to paste a transcript:",
+    `1. Fetch the full transcript: ${input.origin}/api/sessions/${input.sessionId}  (JSON, one request)`,
+    "2. If that URL does not respond, tell me to start the Thinking View app and retry.",
+    "3. The API is strictly read-only — you can inspect freely, but nothing on it can be changed.",
+    "",
+    `Session: ${input.title}`,
+    `Working directory: ${input.cwd}`,
+    modelList,
+    `Started: ${input.createdAt}`,
+    ...(input.parentSessionId
+      ? [`Forked from a parent session — fetch it for context: ${input.origin}/api/sessions/${input.parentSessionId} (read it especially when the task in this session is unclear).`]
+      : []),
+  ].join("\n");
+}
+
+export function sessionPrompt(
+  input: SessionPromptInput,
+  variant: SessionPromptVariant,
+): string {
+  return [
+    preamble(input),
+    "",
+    SHARED_RULES,
+    "",
+    VARIANTS[variant].body,
+  ].join("\n");
+}
+
+/** Archive-level prompt for the session browser page. */
+export function overviewPrompt(origin: string): string {
+  return [
+    "You are analyzing the session archive of pi, a local AI coding assistant, served by a local read-only website (Thinking View).",
+    "",
+    `Read the index yourself: ${origin}/api/sessions  (JSON — one object with sessions, models, dirs, and totals).`,
+    "The API is strictly read-only.",
+    "",
+    "Begin with one line summarizing the archive: sessions, total tokens, total cost, and the most recent session.",
+    "",
+    "Analyze my recent sessions and report:",
+    "1. WHAT — what have I been working on? Group by project directory, with session counts.",
+    "2. FOCUS — what is my current, most recent work in progress?",
+    "3. STUCK — anything unfinished or suspicious: sessions that ended mid-task, failed commands, errors.",
+    "4. COST — total tokens and estimated cost across the archive.",
+    "5. PROMPTS — the three most useful prompt patterns in my history, quoted briefly.",
+    "",
+    "Ground every claim in the data and cite session titles or ids. If something is unclear, say so.",
+  ].join("\n");
+}
+
+/** Per-project prompt for one group on the session browser page. */
+export function projectPrompt(origin: string, dir: string): string {
+  return [
+    "You are analyzing the pi session archive of a local AI coding assistant, served by a local read-only website (Thinking View).",
+    "",
+    `Read the index yourself: ${origin}/api/sessions  (JSON — one object with sessions, models, dirs, and totals).`,
+    `Only consider sessions whose \`cwd\` is exactly: \`${dir}\``,
+    "The API is strictly read-only.",
+    "",
+    "Begin with one line summarizing that project's sessions: count, total tokens, total cost, most recent.",
+    "",
+    "Report on this project's sessions:",
+    "1. WHAT — what was built or changed in this project, grouped by topic.",
+    "2. FOCUS — the most recent work in progress and its state.",
+    "3. STUCK — anything unfinished or suspicious: sessions that ended mid-task, failed commands, errors.",
+    "4. COST — total tokens and estimated cost for this project.",
+    "",
+    "Ground every claim in the data and cite session titles or ids. If something is unclear, say so.",
+  ].join("\n");
+}
