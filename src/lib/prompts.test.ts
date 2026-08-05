@@ -103,6 +103,9 @@ test("overviewPrompt: points at the archive endpoint, read-only, grounded", () =
   assert.match(p, /http:\/\/127\.0\.0\.1:3000\/api\/sessions\b/);
   assert.match(p, /strictly read-only/);
   assert.match(p, /Ground every claim in the data/);
+  assert.match(p, /failureSignatures/);
+  assert.match(p, /PATTERNS/);
+  assert.match(p, /failedCalls/);
 });
 
 test("projectPrompt: scopes an agent to one project directory", () => {
@@ -112,4 +115,6 @@ test("projectPrompt: scopes an agent to one project directory", () => {
   assert.match(p, /\/api\/sessions\b/);
   assert.match(p, /this project's sessions/);
   assert.match(p, /Ground every claim in the data/);
+  assert.match(p, /signatures field/);
+  assert.match(p, /PATTERNS/);
 });

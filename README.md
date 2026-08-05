@@ -109,7 +109,10 @@ The generated prompt always contains:
 
 The archive prompt (`⧉ copy archive prompt` on the home page) does the same
 for the whole store via `GET /api/sessions`; each project group has its own
-`⧉ copy project prompt` scoped to one working directory.
+`⧉ copy project prompt` scoped to one working directory. Both mine the
+per-session `signatures` and the archive `failureSignatures` aggregate to
+surface recurring failure patterns — the raw material for the skill-draft
+variant.
 
 Because the server binds to 127.0.0.1, only agents on this machine can reach
 it — the prompts work as-is in any local pi session.
@@ -174,7 +177,11 @@ The UI scale (90–125%, default 110%) is a per-browser setting stored in
 
 ## API
 
-- `GET /api/sessions` — all sessions with stats, plus model/dir aggregates
+- `GET /api/sessions` — all sessions with stats, model/dir aggregates, and a
+  `failureSignatures` archive aggregate; every session carries a
+  `signatures` object (failed calls, error-marked outputs, redo loops, file
+  churn, compactions, branch summaries, off-main entries) so agents can mine
+  recurring failure patterns across sessions
 - `GET /api/sessions/<id>` — full session (id is base64url of the path
   relative to the session dir)
 - `GET /api/sessions/<id>/stream` — SSE: `snapshot`, `delta`, `ping` events

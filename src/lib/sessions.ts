@@ -3,6 +3,7 @@ import { readdir } from "fs/promises";
 import os from "os";
 import path from "path";
 import { computeTree } from "./tree.ts";
+import { computeFailureSignatures, type FailureSignatures } from "./signatures.ts";
 
 /**
  * Read-only parser for pi session files (JSONL under ~/.pi/agent/sessions).
@@ -130,6 +131,8 @@ export interface ParsedSession {
   tokensOut: number;
   cost: number;
   hasBranches: boolean;
+  /** deterministic failure signals for cross-session pattern mining */
+  signatures: FailureSignatures;
   fileSize: number;
   entries: ParsedEntry[];
 }
@@ -368,6 +371,7 @@ function parseSession(relPath: string, filePath: string): ParsedSession {
     tokensOut,
     cost,
     hasBranches: entries.some((x) => !x.onMain),
+    signatures: computeFailureSignatures(entries),
     fileSize: 0, // set by loadSession from stat
     entries,
   };

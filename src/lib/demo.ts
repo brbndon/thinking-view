@@ -4,6 +4,7 @@
  * have real pi sessions. Client-safe: only plain data + computeTree.
  */
 import { computeTree } from "./tree.ts";
+import { computeFailureSignatures } from "./signatures.ts";
 import type { ParsedEntry, ParsedSession, Usage } from "./sessions";
 
 const T0 = "2025-06-01T09:12:00Z";
@@ -208,6 +209,15 @@ export function buildDemoSession(): ParsedSession {
       usage: usage(2_900, 240, 0.003),
     },
     // e11 — milestone label (final entry: the session leaf)
+    // session_info — pi writes one on rename; kept off the main branch
+    {
+      id: "si000001",
+      parentId: "e10",
+      timestamp: at(5.8),
+      kind: "session_info",
+      name: "Add a dark mode toggle to the settings screen",
+    },
+    // e11 — milestone label (final entry: the session leaf)
     {
       id: "e11",
       parentId: "e10",
@@ -280,6 +290,7 @@ export function buildDemoSession(): ParsedSession {
     tokensOut,
     cost,
     hasBranches: entries.some((e) => !e.onMain),
+    signatures: computeFailureSignatures(entries),
     fileSize: 0,
     entries,
   };

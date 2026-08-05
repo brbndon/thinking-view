@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { listSessions, SESSION_DIR } from "@/lib/sessions";
+import { aggregateFailureSignatures } from "@/lib/signatures";
 
 export const dynamic = "force-dynamic";
 
@@ -32,5 +33,6 @@ export async function GET() {
       }),
       { sessions: 0, tokens: 0, cost: 0, thinkingChars: 0 },
     ),
+    failureSignatures: aggregateFailureSignatures(sessions),
   });
 }

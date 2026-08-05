@@ -317,11 +317,12 @@ test("demo fixture: parseSession round-trip reproduces the same stats and tree",
   assert.deepEqual(rt.providers, demo.providers);
   assert.equal(rt.hasBranches, demo.hasBranches);
   assert.equal(rt.name, demo.name);
+  assert.deepEqual(rt.signatures, demo.signatures, "signatures survive the JSONL round-trip");
   assert.equal(rt.firstPrompt, demo.firstPrompt);
   assert.equal(rt.updatedAt, demo.updatedAt);
-  assert.equal(rt.entries.length, demo.entries.length + 1, "session_info entry added");
+  assert.equal(rt.entries.length, demo.entries.length, "session_info entry is part of the fixture");
   assert.ok(rt.entries.find((x) => x.id === "e11")?.onMain, "leaf e11 stays on main");
   const demoMain = demo.entries.filter((x) => x.onMain).map((x) => x.id);
-  const rtMain = rt.entries.filter((x) => x.onMain && x.id !== "si000001").map((x) => x.id);
+  const rtMain = rt.entries.filter((x) => x.onMain).map((x) => x.id);
   assert.deepEqual(rtMain, demoMain, "main-branch chain identical after round-trip");
 });
