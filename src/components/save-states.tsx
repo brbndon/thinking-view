@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ParsedEntry } from "@/lib/sessions";
 import {
   addSaveState,
+  pruneSaveStates,
   removeSaveState,
   saveStatesForSession,
   type SaveState,
@@ -45,8 +46,24 @@ export function useSaveStates(sessionId: string) {
     },
     [sessionId],
   );
+  /** Drop bookmarks whose entry ids are no longer in this session. */
+  const pruneToEntries = useCallback(
+    (entryIds: Set<string>) => {
+      const s = storage();
+      const current = saveStatesForSession(s, sessionId);
+      if (current.every((x) => entryIds.has(x.entryId))) return;
+      setStates(
+        pruneSaveStates(
+          s,
+          (x) => x.sessionId !== sessionId || entryIds.has(x.entryId),
+          sessionId,
+        ),
+      );
+    },
+    [sessionId],
+  );
   const ids = useMemo(() => new Set(states.map((s) => s.entryId)), [states]);
-  return { states, ids, toggle, remove };
+  return { states, ids, toggle, remove, pruneToEntries };
 }
 
 export interface SaveStatesPanelProps {
@@ -73,16 +90,29 @@ export function SaveStatesPanel({
 }: SaveStatesPanelProps) {
   const [open, setOpen] = useState(states.length > 0);
   const [copied, setCopied] = useState<SaveStateMode | null>(null);
+  const [failed, setFailed] = useState(false);
+  const prevLen = useRef(states.length);
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
+
+  // opening the first bookmark (or any later add) expands the panel
+  useEffect(() => {
+    if (states.length > prevLen.current) setOpen(true);
+    prevLen.current = states.length;
+  }, [states.length]);
 
   const copy = async (mode: SaveStateMode, entryId: string) => {
     try {
       await copyText(saveStatePrompt({ ...input, entryId }, mode));
       setCopied(mode);
+      setFailed(false);
     } catch {
       setCopied(null);
+      setFailed(true);
     }
-    window.setTimeout(() => setCopied((c) => (c === mode ? null : c)), 1800);
+    window.setTimeout(() => {
+      setCopied((c) => (c === mode ? null : c));
+      setFailed(false);
+    }, 1800);
   };
 
   return (
@@ -108,10 +138,15 @@ export function SaveStatesPanel({
       </button>
       {open && (
         <div className="border-t border-hairline px-2 py-1.5">
+          {failed && (
+            <p className="px-2 pb-1 font-mono text-[10.5px] text-err">
+              copy failed — clipboard unavailable
+            </p>
+          )}
           {states.length === 0 ? (
             <p className="px-2 py-1.5 font-sans text-[12.5px] leading-snug text-faint">
-              Hover any entry in the transcript and click the <span className="text-ember">⚑</span>{" "}
-              marker to save a moment — then resume or duel it from here.
+              Tap or click the <span className="text-ember">⚑</span> on any entry
+              to save a moment — then resume or duel it from here.
             </p>
           ) : (
             <ul>

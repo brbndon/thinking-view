@@ -310,6 +310,47 @@ export default function GuidePage() {
           </div>
         </Section>
 
+        <Section overline="branches" title="Divergence map">
+          <p>
+            When the assistant explored an alternate path and left it behind,
+            a <span className="text-inktext">divergence map</span> appears
+            above the transcript. Each card is one abandoned branch: where it
+            forked, how big it was, the tools it used, and whether pi cleanly{" "}
+            <em>eliminated</em> it (a branch summary closed it) or silently{" "}
+            <em>starved</em> it (never resolved). Click a card to jump to that
+            branch — the view switches to{" "}
+            <span className="text-inktext">all entries</span> so the indented
+            path is visible.
+          </p>
+        </Section>
+
+        <Section overline="bookmarks" title="Save-states">
+          <p>
+            The <span className="text-ember">⚑</span> on any message, compaction,
+            or branch summary bookmarks that moment as a{" "}
+            <span className="text-inktext">save-state</span>. Bookmarks live in
+            this browser only — never in your session files. From the
+            save-states panel you can jump back to a moment, or copy a prompt
+            that hands a <em>frozen</em> transcript to a new agent session:
+          </p>
+          <div className="space-y-2">
+            <p>
+              · <span className="text-inktext">what next?</span> — the
+              counterfactual duel: the agent sees the transcript only up to the
+              bookmark, proposes the move the assistant should have made, then
+              compares against what actually happened.
+            </p>
+            <p>
+              · <span className="text-inktext">continue</span> — resume the work
+              from that exact point, as if the session had ended there.
+            </p>
+          </div>
+          <p>
+            On a phone the ⚑ is always visible; on a desktop with a mouse it
+            appears when you hover an entry.
+          </p>
+        </Section>
+
         <Section overline="privacy" title="Your data stays on your computer">
           <p>
             Everything is local. Session files live in a folder on your
@@ -413,7 +454,13 @@ export default function GuidePage() {
             </Term>
             <Term name="branch">
               An alternate path the assistant explored and then left behind. The{" "}
-              <em>main branch</em> is the path that led to the final result.
+              <em>main branch</em> is the path that led to the final result. The
+              divergence map lists every abandoned branch in the session.
+            </Term>
+            <Term name="save-state">
+              A bookmark you place on a moment in the transcript. Stored only in
+              this browser. Used to jump back, continue the work from that point,
+              or duel the transcript with the future hidden.
             </Term>
             <Term name="live session">
               A session pi is still writing. The page follows it in real time.

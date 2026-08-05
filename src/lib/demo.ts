@@ -155,10 +155,23 @@ export function buildDemoSession(): ParsedSession {
         "The build failure confirms the variable approach was the right call. Reverting to the plan: toggle + data-theme attribute. No need to fix the CSS file since we're not using it.",
       text: "Build failed on the unescaped selector — dropping this approach and going back to the data-theme plan.",
     },
-    // e6 — mid-session model switch
+    // e10 — branch_summary in real pi layout: appended immediately after the
+    // abandoned leaf (b3), with parentId/fromId = navigation target (e5),
+    // never the abandoned root b1.
+    {
+      id: "e10",
+      parentId: "e5",
+      timestamp: at(2.9),
+      kind: "branch_summary",
+      fromId: "e5",
+      summary:
+        "An alternate approach (defining the dark palette in a new CSS file and swapping stylesheets) was explored and abandoned: the build failed on an unescaped selector, and the variable-based approach was simpler anyway.",
+      usage: usage(2_900, 240, 0.003),
+    },
+    // e6 — mid-session model switch (continues from the summary on main)
     {
       id: "e6",
-      parentId: "e5",
+      parentId: "e10",
       timestamp: at(3),
       kind: "model_change",
       modelId: "openrouter/deepseek-v4-flash",
@@ -198,22 +211,11 @@ export function buildDemoSession(): ParsedSession {
         "Earlier context covered the app's styling conventions and a short detour into an alternative CSS-variable approach that was rejected because the build failed. The accepted plan: a useTheme hook with localStorage persistence.",
       usage: usage(6_100, 500, 0.006),
     },
-    // e10 — branch summary: why the other approach was dropped
-    {
-      id: "e10",
-      parentId: "e9",
-      timestamp: at(5.5),
-      kind: "branch_summary",
-      fromId: "b1", // closes the abandoned b1 branch
-      summary:
-        "An alternate approach (defining the dark palette in a new CSS file and swapping stylesheets) was explored and abandoned: the build failed on an unescaped selector, and the variable-based approach was simpler anyway.",
-      usage: usage(2_900, 240, 0.003),
-    },
-    // e11 — milestone label (final entry: the session leaf)
     // session_info — pi writes one on rename; kept off the main branch
+    // id is 8-char hex to match pi's generateId shape
     {
-      id: "si000001",
-      parentId: "e10",
+      id: "a1b2c3d4",
+      parentId: "e9",
       timestamp: at(5.8),
       kind: "session_info",
       name: "Add a dark mode toggle to the settings screen",
@@ -221,7 +223,7 @@ export function buildDemoSession(): ParsedSession {
     // e11 — milestone label (final entry: the session leaf)
     {
       id: "e11",
-      parentId: "e10",
+      parentId: "e9",
       timestamp: at(6),
       kind: "label",
       label: "dark-mode-v1",

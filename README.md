@@ -158,6 +158,18 @@ stats) so exported files stand alone as an audit record. Code fences are
 auto-escaped so reasoning and tool output containing backticks never breaks
 the document.
 
+## Divergence map and save-states
+
+- **Divergence map** — every abandoned branch in the session: fork point,
+  size, tools used, and whether pi cleanly *eliminated* it (a
+  `branch_summary` closes it) or silently *starved* it. Click a card to jump
+  to the branch (switches to "all entries").
+- **Save-states** — the ⚑ on a message/compaction/branch summary bookmarks
+  that moment in this browser only. From the panel: jump, **what next?**
+  (counterfactual duel via `?until=`), or **continue** (resume from the
+  freeze). On touch devices the ⚑ is always visible; on hover-capable
+  pointers it appears on hover.
+
 ## How it works
 
 Pi stores every session as a JSONL file under `~/.pi/agent/sessions/`,
@@ -200,8 +212,20 @@ The UI scale (90–125%, default 110%) is a per-browser setting stored in
   entries) so agents can mine recurring failure patterns across sessions
 - `GET /api/sessions/<id>` — full session (id is base64url of the path
   relative to the session dir); append `?until=<entryId>` to freeze the
-  transcript at an entry (truncated, main branch recomputed from the cut)
+  transcript at an entry (truncated, main branch *and* stats/signatures
+  recomputed from the cut so agents never see future totals)
 - `GET /api/sessions/<id>/stream` — SSE: `snapshot`, `delta`, `ping` events
+
+### Signature limits (read before mining)
+
+- **`redoLoops`** count any identical tool+args re-invocation (2nd+),
+  including intentional re-reads and successful re-runs — they are **not**
+  failure-gated. Argument key order is canonicalized so `{a,b}` and `{b,a}`
+  match.
+- **`recoveries`** require ≥1 failed attempt in the loop **and** a final
+  success. All-successful re-runs are redos, not recoveries.
+- When `bashExecution` entries exist they are authoritative for bash; the
+  paired `toolCall`/`toolResult` is not double-counted.
 
 The JSON endpoints are deliberately agent-friendly: same-machine agents can
 `curl` them directly (see "Handing a session to another agent").

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   addSaveState,
+  pruneSaveStates,
   removeSaveState,
   saveStatesForSession,
   SAVE_STATES_KEY,
@@ -68,4 +69,23 @@ test("bookmarks: missing storage is a safe no-op", () => {
   assert.deepEqual(saveStatesForSession(undefined, "s1"), []);
   assert.deepEqual(addSaveState(undefined, { sessionId: "s1", entryId: "e1" }), []);
   assert.deepEqual(removeSaveState(undefined, "s1", "e1"), []);
+});
+
+test("bookmarks: prune drops stale entry and session ids", () => {
+  const s = fakeStorage();
+  addSaveState(s, { sessionId: "s1", entryId: "e1" });
+  addSaveState(s, { sessionId: "s1", entryId: "gone" });
+  addSaveState(s, { sessionId: "deleted-session", entryId: "e1" });
+  const liveSessions = new Set(["s1"]);
+  const liveEntries = new Set(["e1"]);
+  const kept = pruneSaveStates(
+    s,
+    (x) => liveSessions.has(x.sessionId) && liveEntries.has(x.entryId),
+    "s1",
+  );
+  assert.deepEqual(
+    kept.map((x) => x.entryId),
+    ["e1"],
+  );
+  assert.equal(saveStatesForSession(s, "deleted-session").length, 0);
 });

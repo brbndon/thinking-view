@@ -40,14 +40,46 @@ export default function SessionPage() {
   const [recording, setRecording] = useState(false);
   const [liveIds, setLiveIds] = useState<Set<string>>(new Set());
   const bottomRef = useRef<HTMLDivElement>(null);
-  const { states, ids, toggle, remove } = useSaveStates(id);
-  const jumpTo = useCallback((entryId: string) => {
+  const pendingJump = useRef<string | null>(null);
+  const { states, ids, toggle, remove, pruneToEntries } = useSaveStates(id);
+
+  const scrollToEntry = useCallback((entryId: string) => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     document.getElementById(entryAnchorId(entryId))?.scrollIntoView({
       behavior: reduce ? "auto" : "smooth",
       block: "start",
     });
   }, []);
+
+  const jumpTo = useCallback(
+    (entryId: string) => {
+      // off-main entries are hidden in the default main-branch view — flip
+      // to all entries so jump never silently no-ops
+      const entry = session?.entries.find((e) => e.id === entryId);
+      if (entry && !entry.onMain && !all) {
+        pendingJump.current = entryId;
+        setAll(true);
+        return;
+      }
+      scrollToEntry(entryId);
+    },
+    [session, all, scrollToEntry],
+  );
+
+  // complete a jump that had to wait for the all-entries view to mount
+  useEffect(() => {
+    if (!all || !pendingJump.current) return;
+    const entryId = pendingJump.current;
+    pendingJump.current = null;
+    // double-rAF: wait for React commit + layout
+    requestAnimationFrame(() => requestAnimationFrame(() => scrollToEntry(entryId)));
+  }, [all, scrollToEntry]);
+
+  // drop bookmarks whose entry ids disappeared (truncated/replaced sessions)
+  useEffect(() => {
+    if (!session) return;
+    pruneToEntries(new Set(session.entries.map((e) => e.id)));
+  }, [session, pruneToEntries]);
 
   // initial fetch
   useEffect(() => {

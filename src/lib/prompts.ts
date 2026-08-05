@@ -29,7 +29,8 @@ export interface SessionPromptInput {
   parentSessionId?: string;
 }
 
-const VARIANTS: Record<
+/** Single source of truth for copy-prompt menu labels + bodies. */
+export const SESSION_PROMPT_VARIANTS: Record<
   SessionPromptVariant,
   { label: string; desc: string; body: string }
 > = {
@@ -82,6 +83,7 @@ const VARIANTS: Record<
       "- RULES — the repeated wins, as steps with checkable completion criteria or flat reference.",
       "- SAFEGUARDS — guardrails from this session's failures.",
       "- PROVENANCE — a section at the end, prefixed with \"DELETE THIS SECTION BEFORE SAVING:\", listing each rule's evidence: entry ids, quoted reasoning or tool excerpts, and a confidence label (proven / suggested). The skill body itself stays citation-free.",
+      // Session-scoped draft: tight cap — one session rarely supports more.
       "- Keep the file lean: no filler, no generic advice the agent would follow anyway, at most 8 rules and safeguards combined.",
     ].join("\n"),
   },
@@ -176,7 +178,7 @@ export function sessionPrompt(
     "",
     SHARED_RULES,
     "",
-    VARIANTS[variant].body,
+    SESSION_PROMPT_VARIANTS[variant].body,
   ].join("\n");
 }
 
@@ -243,7 +245,7 @@ export function archiveSkillPrompt(origin: string): string {
     "",
     "Extraction rules:",
     "- A pattern qualifies only when it recurs in at least two independent sessions. One-off failures and single-session wins do not become rules.",
-    "- Repeated failures and futile redo loops become safeguards; redo loops that eventually succeeded (recoveryTools) become recovery guidance; the habits of clean sessions become rules.",
+    "- Repeated failures and redo loops that include a failed attempt become safeguards; recoveryTools (redo loops with ≥1 failure that eventually succeeded) become recovery guidance; the habits of clean sessions become rules. Note: redoLoops alone are not failure-gated — identical successful re-runs also count.",
     "- If the archive spans unrelated projects, focus on the project with the most sessions and say so in the provenance section.",
     "- Every rule and safeguard states: TRIGGER (when it applies), ACTION (what to do), and NON-APPLICABILITY (when it does not apply).",
     "- Phrase rules positively — state the target behavior; keep a prohibition only for a hard guardrail.",
@@ -258,6 +260,7 @@ export function archiveSkillPrompt(origin: string): string {
     "- RULES — repeated wins, as steps with checkable completion criteria or flat reference.",
     "- SAFEGUARDS — guardrails from repeated failures.",
     "- PROVENANCE — a section at the end, prefixed with \"DELETE THIS SECTION BEFORE SAVING:\", listing each rule's evidence: session titles or ids, the session counts behind it, and a confidence label (strong: 3+ sessions, moderate: 2 sessions, suggested: inferred). The skill body itself stays citation-free.",
+    // Archive-scoped draft: slightly higher cap — patterns span many sessions.
     "- Keep the file lean: no filler, no generic advice the agent would follow anyway, at most 10 rules and safeguards combined.",
   ].join("\n");
 }

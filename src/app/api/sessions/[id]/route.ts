@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { decodeSessionId } from "@/lib/ids";
-import { getSession, resolveSessionPath } from "@/lib/sessions";
-import { computeTree } from "@/lib/tree";
+import { freezeSessionAt, getSession, resolveSessionPath } from "@/lib/sessions";
 
 export const dynamic = "force-dynamic";
 
@@ -20,19 +19,16 @@ export async function GET(
   }
 
   // ?until=<entryId> freezes the transcript at an entry: the response ends
-  // there and the main branch is recomputed from the cut, so agents can
-  // reason about a past moment without seeing the future. Entries are
-  // cloned so the cached session's tree metadata is never mutated.
+  // there, the main branch is recomputed from the cut, and stats/signatures
+  // are recomputed over the frozen prefix so agents never see the future.
+  // Entries are cloned so the cached session's tree metadata is never mutated.
   const until = new URL(req.url).searchParams.get("until");
   if (until) {
-    const idx = session.entries.findIndex((e) => e.id === until);
-    if (idx === -1) {
+    const frozen = freezeSessionAt(session, until);
+    if (!frozen) {
       return NextResponse.json({ error: "Entry not found" }, { status: 404 });
     }
-    const entries = computeTree(
-      session.entries.slice(0, idx + 1).map((e) => ({ ...e })),
-    );
-    return NextResponse.json({ ...session, entries });
+    return NextResponse.json(frozen);
   }
 
   return NextResponse.json(session);

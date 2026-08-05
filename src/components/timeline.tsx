@@ -67,10 +67,11 @@ export function Timeline({
                   ? "Remove this save-state"
                   : "Save this moment as a save-state"
               }
-              className={`absolute -left-3 top-0.5 z-10 rounded px-0.5 font-mono text-[11px] transition-opacity ${
+              className={`absolute -left-3 top-0.5 z-10 rounded px-0.5 font-mono text-[11px] transition-opacity focus-visible:opacity-100 focus-visible:text-mute focus-visible:outline focus-visible:outline-1 focus-visible:outline-ember-line/60 ${
                 bookmarked?.has(e.id)
                   ? "text-ember opacity-100"
-                  : "text-faint opacity-0 hover:text-mute group-hover:opacity-100"
+                  : // always visible on touch / coarse pointers; hover-reveal only when hover exists
+                    "text-faint opacity-100 hover:text-mute [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
               }`}
             >
               ⚑

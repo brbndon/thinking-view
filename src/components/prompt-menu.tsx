@@ -1,46 +1,23 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { sessionPrompt, type SessionPromptVariant } from "@/lib/prompts";
+import {
+  sessionPrompt,
+  SESSION_PROMPT_VARIANTS,
+  type SessionPromptVariant,
+} from "@/lib/prompts";
 import { copyText } from "@/lib/copy";
 import { encodeSessionId } from "@/lib/ids";
 
-const VARIANTS: { value: SessionPromptVariant; label: string; desc: string }[] = [
-  {
-    value: "intent",
-    label: "Determine intent",
-    desc: "what the user was trying to do — and where things stand",
-  },
-  {
-    value: "postmortem",
-    label: "Post-mortem",
-    desc: "why the assistant did well or poorly, evidence-cited",
-  },
-  {
-    value: "skill",
-    label: "Skill draft",
-    desc: "a reusable SKILL.md distilled from this session",
-  },
-  {
-    value: "explain",
-    label: "Explain like I'm new",
-    desc: "plain-language recap for someone unfamiliar with AI assistants",
-  },
-  {
-    value: "resume",
-    label: "Resume this work",
-    desc: "current state, next steps, risks — a handoff brief",
-  },
-  {
-    value: "security",
-    label: "Security review",
-    desc: "exposures, risky actions, vulnerabilities",
-  },
-  {
-    value: "notes",
-    label: "Release notes",
-    desc: "a changelog-style summary ready to share",
-  },
+// Menu order: intent-first, then review / distill, then lighter variants.
+const VARIANT_ORDER: SessionPromptVariant[] = [
+  "intent",
+  "postmortem",
+  "skill",
+  "explain",
+  "resume",
+  "security",
+  "notes",
 ];
 
 export interface PromptMenuProps {
@@ -57,6 +34,9 @@ export interface PromptMenuProps {
  * "copy prompt" menu: generates a prompt that hands this session to another
  * agent session. The prompt points the agent at the local read-only JSON
  * API, so the agent fetches the transcript itself.
+ *
+ * Rendered as a plain disclosure list (not a ARIA menu) — no arrow-key
+ * roving tabindex, so we don't claim role="menu" without the keyboard model.
  */
 export function PromptMenu({
   sessionId,
@@ -128,7 +108,7 @@ export function PromptMenu({
         ref={triggerRef}
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        aria-haspopup="menu"
+        aria-haspopup="true"
         title="Copy a prompt that hands this session to another agent session"
         className={`rounded-lg border px-3 py-1 font-mono text-[11px] transition-colors ${
           failed
@@ -141,31 +121,31 @@ export function PromptMenu({
         {copied ? "copied ✓" : failed ? "copy failed" : "copy prompt ▾"}
       </button>
       {open && (
-        <div
-          role="menu"
-          className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-lg border border-hairline bg-raise p-1 shadow-xl"
-        >
+        <div className="absolute right-0 top-full z-30 mt-1.5 w-72 rounded-lg border border-hairline bg-raise p-1 shadow-xl">
           <p className="px-2.5 pb-1 pt-1.5 font-mono text-[9.5px] uppercase tracking-[0.14em] text-faint">
             paste into a new agent session
           </p>
-          {VARIANTS.map((v) => (
-            <button
-              key={v.value}
-              role="menuitem"
-              onClick={() => copy(v.value)}
-              className="flex w-full items-baseline gap-3 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-ink/40"
-            >
-              <span className="shrink-0 font-mono text-[11px] text-inktext">
-                {v.label}
-                {copied === v.value && (
-                  <span className="ml-1.5 text-ok">✓</span>
-                )}
-              </span>
-              <span className="font-sans text-[11px] leading-snug text-faint">
-                {v.desc}
-              </span>
-            </button>
-          ))}
+          {VARIANT_ORDER.map((value) => {
+            const v = SESSION_PROMPT_VARIANTS[value];
+            return (
+              <button
+                key={value}
+                type="button"
+                onClick={() => copy(value)}
+                className="flex w-full items-baseline gap-3 rounded-md px-2.5 py-1.5 text-left transition-colors hover:bg-ink/40"
+              >
+                <span className="shrink-0 font-mono text-[11px] text-inktext">
+                  {v.label}
+                  {copied === value && (
+                    <span className="ml-1.5 text-ok">✓</span>
+                  )}
+                </span>
+                <span className="font-sans text-[11px] leading-snug text-faint">
+                  {v.desc}
+                </span>
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

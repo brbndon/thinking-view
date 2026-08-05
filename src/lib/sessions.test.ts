@@ -17,8 +17,9 @@ const DIR = process.env.PI_SESSIONS_DIR;
 const REL = "sub/session.jsonl";
 const FILE = join(DIR, REL);
 
-const { readEntries, listSessions, getSession, createSessionWatcher } =
+const { readEntries, listSessions, getSession, createSessionWatcher, freezeSessionAt } =
   await import("./sessions.ts");
+const { computeDivergences } = await import("./divergence.ts");
 const { encodeSessionId, decodeSessionId } = await import("./ids.ts");
 const { buildDemoSession } = await import("./demo.ts");
 const { demoSessionJsonl } = await import("./sample.ts");
@@ -325,4 +326,45 @@ test("demo fixture: parseSession round-trip reproduces the same stats and tree",
   const demoMain = demo.entries.filter((x) => x.onMain).map((x) => x.id);
   const rtMain = rt.entries.filter((x) => x.onMain).map((x) => x.id);
   assert.deepEqual(rtMain, demoMain, "main-branch chain identical after round-trip");
+  // real-format branch_summary: abandoned b1 branch is eliminated
+  const divs = computeDivergences(demo.entries);
+  const abandoned = divs.find((d) => d.rootId === "b1");
+  assert.ok(abandoned, "demo has the CSS detour branch");
+  assert.equal(abandoned.hasSummary, true, "real-layout summary closes b1");
+});
+
+test("freezeSessionAt: truncates, recomputes stats, does not mutate cache", () => {
+  const rel = "freeze-test/sample.jsonl";
+  mkdirSync(join(DIR, "freeze-test"), { recursive: true });
+  writeFileSync(join(DIR, rel), demoSessionJsonl());
+  const full = getSession(rel);
+  assert.ok(full);
+  const fullEntryCount = full.entries.length;
+  const fullMessages = full.messageCount;
+  const fullOffMain = full.signatures.offMainEntries;
+
+  // freeze at e5 — before the abandoned branch and the rest of the session
+  const frozen = freezeSessionAt(full, "e5");
+  assert.ok(frozen);
+  assert.equal(frozen.entries[frozen.entries.length - 1].id, "e5");
+  assert.ok(frozen.entries.length < fullEntryCount);
+  assert.ok(
+    frozen.messageCount < fullMessages,
+    "messageCount must be recomputed over the prefix, not leaked from the full session",
+  );
+  assert.ok(
+    frozen.signatures.offMainEntries <= fullOffMain,
+    "signatures must be recomputed over the frozen prefix",
+  );
+  // main branch recomputed: at e5 the leaf is e5, so e5 is on main
+  assert.equal(frozen.entries.find((e) => e.id === "e5")?.onMain, true);
+
+  // cache not mutated — full fetch still has all entries and original stats
+  const again = getSession(rel);
+  assert.ok(again);
+  assert.equal(again.entries.length, fullEntryCount);
+  assert.equal(again.messageCount, fullMessages);
+  assert.equal(again.signatures.offMainEntries, fullOffMain);
+
+  assert.equal(freezeSessionAt(full, "does-not-exist"), null);
 });

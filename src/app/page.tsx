@@ -18,14 +18,17 @@ interface ListData {
   totals: { sessions: number; tokens: number; cost: number; thinkingChars: number };
 }
 
-function CopyArchiveButton({
+/** Shared copy-to-clipboard button (archive / project / skill draft). */
+function CopyPromptButton({
   label,
   title,
   getPrompt,
+  className = "rounded border border-hairline bg-panel px-2.5 py-1 font-mono text-[10.5px] text-faint transition-colors hover:text-mute",
 }: {
   label: string;
   title: string;
   getPrompt: () => string;
+  className?: string;
 }) {
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -47,49 +50,11 @@ function CopyArchiveButton({
     <button
       onClick={copy}
       title={title}
-      className={`rounded border px-2.5 py-1 font-mono text-[10.5px] transition-colors ${
-        failed
-          ? "border-err/40 text-err"
-          : copied
-            ? "border-ok/40 text-ok"
-            : "border-hairline bg-panel text-faint hover:text-mute"
+      className={`${className} ${
+        failed ? "border-err/40 text-err" : copied ? "border-ok/40 text-ok" : ""
       }`}
     >
       {copied ? "copied ✓" : failed ? "copy failed" : label}
-    </button>
-  );
-}
-
-function CopyProjectPrompt({ dir }: { dir: string }) {
-  const [copied, setCopied] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const copy = async () => {
-    try {
-      await copyText(projectPrompt(window.location.origin, dir));
-      setCopied(true);
-      setFailed(false);
-    } catch {
-      setCopied(false);
-      setFailed(true);
-    }
-    window.setTimeout(() => {
-      setCopied(false);
-      setFailed(false);
-    }, 1800);
-  };
-  return (
-    <button
-      onClick={copy}
-      title="Copy a prompt that hands this project's sessions to another agent session"
-      className={`ml-auto rounded border px-2 py-0.5 font-mono text-[9.5px] transition-colors ${
-        failed
-          ? "border-err/40 text-err"
-          : copied
-            ? "border-ok/40 text-ok"
-            : "border-hairline bg-panel/60 text-faint hover:text-mute"
-      }`}
-    >
-      {copied ? "copied ✓" : failed ? "copy failed" : "⧉ copy project prompt"}
     </button>
   );
 }
@@ -298,7 +263,12 @@ export default function IndexPage() {
               <h2 className="mb-1 flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-faint">
                 {dir}
                 <span className="text-ember-line/70">· {sessions.length}</span>
-                <CopyProjectPrompt dir={dir} />
+                <CopyPromptButton
+                  label="⧉ copy project prompt"
+                  title="Copy a prompt that hands this project's sessions to another agent session"
+                  getPrompt={() => projectPrompt(window.location.origin, dir)}
+                  className="ml-auto rounded border border-hairline bg-panel/60 px-2 py-0.5 font-mono text-[9.5px] text-faint transition-colors hover:text-mute"
+                />
               </h2>
               {sessions.map((s) => (
                 <SessionRow key={s.relPath} s={s} />
@@ -309,12 +279,12 @@ export default function IndexPage() {
       )}
 
       <div className="mt-16 flex flex-col items-center gap-2">
-        <CopyArchiveButton
+        <CopyPromptButton
           label="⧉ copy archive prompt"
           title="Copy a prompt that hands your whole archive to another agent session"
           getPrompt={() => overviewPrompt(window.location.origin)}
         />
-        <CopyArchiveButton
+        <CopyPromptButton
           label="⧉ copy skill draft"
           title="Distill a cross-session SKILL.md — patterns that recur across your archive"
           getPrompt={() => archiveSkillPrompt(window.location.origin)}

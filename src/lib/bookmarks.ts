@@ -87,3 +87,23 @@ export function removeSaveState(
   );
   return saveStatesForSession(storage, sessionId);
 }
+
+/**
+ * Drop bookmarks that no longer resolve. Callers pass a predicate — typically
+ * "entry still exists in this session" or "session id is still in the index".
+ * Returns the (possibly smaller) list for `sessionId` when provided, else all.
+ */
+export function pruneSaveStates(
+  storage: SaveStateStorage | undefined,
+  keep: (s: SaveState) => boolean,
+  sessionId?: string,
+): SaveState[] {
+  const next = all(storage).filter(keep);
+  write(storage, next);
+  if (sessionId !== undefined) {
+    return next
+      .filter((s) => s.sessionId === sessionId)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  }
+  return next;
+}

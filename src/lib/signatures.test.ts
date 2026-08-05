@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   computeFailureSignatures,
   aggregateFailureSignatures,
+  stableStringify,
   type FailureSignatures,
 } from "./signatures.ts";
 import type { ParsedEntry } from "./sessions.ts";
@@ -52,15 +53,57 @@ test("signatures: flags error tool results and failed bash executions", () => {
   ]);
 });
 
-test("signatures: error markers are heuristic and ignore success phrasing", () => {
+test("signatures: full bash triple counts as one run (no double-count)", () => {
+  // One bash run in the documented format = toolCall + toolResult + bashExecution
+  const ok = computeFailureSignatures([
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "c1", name: "bash", arguments: { command: "npm test" } }],
+    }),
+    entry({
+      role: "toolResult",
+      toolCallId: "c1",
+      toolName: "bash",
+      isError: false,
+      text: "ok",
+    }),
+    entry({ role: "bashExecution", command: "npm test", exitCode: 0, output: "ok" }),
+  ]);
+  assert.equal(ok.failedCalls, 0);
+  assert.equal(ok.redoLoops, 0, "a single successful run is not a redo");
+  assert.equal(ok.recoveries, 0, "no failure → not a recovery");
+  assert.equal(ok.errorOutputs, 0);
+
+  const failed = computeFailureSignatures([
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "c1", name: "bash", arguments: { command: "npm test" } }],
+    }),
+    entry({
+      role: "toolResult",
+      toolCallId: "c1",
+      toolName: "bash",
+      isError: true,
+      text: "ERROR: boom",
+    }),
+    entry({ role: "bashExecution", command: "npm test", exitCode: 1, output: "ERROR: boom" }),
+  ]);
+  assert.equal(failed.failedCalls, 1, "one failure, not two");
+  assert.deepEqual(failed.failedTools, [["bash", 1]]);
+  assert.equal(failed.errorOutputs, 1, "error marker counted once");
+  assert.equal(failed.redoLoops, 0);
+});
+
+test("signatures: error markers are heuristic; mixed '0 errors' still flags real errors", () => {
   const sig = computeFailureSignatures([
     entry({ role: "toolResult", text: "× Failed to compile\n./src/a.css:7 — bad selector" }),
     entry({ role: "toolResult", text: "npm ERR! code ENOENT" }),
     entry({ role: "toolResult", text: "build passed with 0 errors" }),
     entry({ role: "toolResult", text: "compiled successfully — no errors" }),
     entry({ role: "toolResult", text: "plain output, nothing notable" }),
+    entry({ role: "toolResult", text: "ERROR: unresolved import\n0 errors" }),
   ]);
-  assert.equal(sig.errorOutputs, 2);
+  assert.equal(sig.errorOutputs, 3);
 });
 
 test("signatures: counts redo loops on identical invocations only", () => {
@@ -85,6 +128,21 @@ test("signatures: counts redo loops on identical invocations only", () => {
     ["read_file", 1],
     ["bash", 1],
   ]);
+});
+
+test("signatures: argument key order does not split redo keys", () => {
+  const sig = computeFailureSignatures([
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "a", name: "read_file", arguments: { path: "x", offset: 1 } }],
+    }),
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "b", name: "read_file", arguments: { offset: 1, path: "x" } }],
+    }),
+  ]);
+  assert.equal(sig.redoLoops, 1);
+  assert.equal(stableStringify({ path: "x", offset: 1 }), stableStringify({ offset: 1, path: "x" }));
 });
 
 test("signatures: three identical calls count as two redo loops", () => {
@@ -129,8 +187,20 @@ test("signatures: flags file churn at three or more touches", () => {
         { id: "f", name: "grep", arguments: { pattern: "theme", path: "src" } },
       ],
     }),
+    // bare root filenames count too
+    entry({
+      role: "assistant",
+      toolCalls: [
+        { id: "g", name: "edit_file", arguments: { path: "Makefile" } },
+        { id: "h", name: "edit_file", arguments: { path: "Makefile" } },
+        { id: "i", name: "edit_file", arguments: { path: "Makefile" } },
+      ],
+    }),
   ]);
-  assert.deepEqual(sig.churnFiles, [["src/app/settings.tsx", 3]]);
+  assert.deepEqual(sig.churnFiles, [
+    ["src/app/settings.tsx", 3],
+    ["Makefile", 3],
+  ]);
 });
 
 test("signatures: counts compactions, branch summaries, and off-main entries", () => {
@@ -147,36 +217,70 @@ test("signatures: counts compactions, branch summaries, and off-main entries", (
   assert.equal(sig.failedCalls, 1);
 });
 
-test("signatures: redo loops whose final attempt succeeded are recoveries", () => {
-  const sig = computeFailureSignatures([
+test("signatures: recoveries require a failed attempt then final success", () => {
+  // bashExecution path (when present, bash toolCalls are not double-counted)
+  const viaBashExec = computeFailureSignatures([
     entry({ role: "bashExecution", command: "npm run build", exitCode: 1, output: "error" }),
     entry({ role: "bashExecution", command: "npm run build", exitCode: 0, output: "ok" }),
-    entry({
-      role: "assistant",
-      toolCalls: [{ id: "a", name: "bash", arguments: { command: "npm test" } }],
-    }),
-    entry({ role: "toolResult", toolCallId: "a", toolName: "bash", isError: true }),
-    entry({
-      role: "assistant",
-      toolCalls: [{ id: "b", name: "bash", arguments: { command: "npm test" } }],
-    }),
-    entry({ role: "toolResult", toolCallId: "b", toolName: "bash", isError: false, text: "ok" }),
-    entry({
-      role: "assistant",
-      toolCalls: [{ id: "c", name: "bash", arguments: { command: "npm run lint" } }],
-    }),
-    entry({ role: "toolResult", toolCallId: "c", toolName: "bash", isError: true, text: "error" }),
-    entry({
-      role: "assistant",
-      toolCalls: [{ id: "d", name: "bash", arguments: { command: "npm run lint" } }],
-    }),
-    entry({ role: "toolResult", toolCallId: "d", toolName: "bash", isError: true, text: "error" }),
+    // all-success re-run → redo, not recovery
+    entry({ role: "bashExecution", command: "npm test", exitCode: 0, output: "ok" }),
+    entry({ role: "bashExecution", command: "npm test", exitCode: 0, output: "ok" }),
   ]);
-  assert.equal(sig.redoLoops, 3); // build x2, test x2, lint x2
-  assert.equal(sig.recoveries, 2); // build + test resolved; lint never succeeded
-  assert.deepEqual(sig.recoveryTools, [
-    ["bash", 2],
+  assert.equal(viaBashExec.redoLoops, 2);
+  assert.equal(viaBashExec.recoveries, 1); // build only
+  assert.deepEqual(viaBashExec.recoveryTools, [["bash", 1]]);
+
+  // toolCall + toolResult path (no bashExecution in the session)
+  const viaTools = computeFailureSignatures([
+    // fail then succeed → recovery
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "a", name: "edit_file", arguments: { path: "a.ts" } }],
+    }),
+    entry({ role: "toolResult", toolCallId: "a", toolName: "edit_file", isError: true }),
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "b", name: "edit_file", arguments: { path: "a.ts" } }],
+    }),
+    entry({ role: "toolResult", toolCallId: "b", toolName: "edit_file", isError: false, text: "ok" }),
+    // fail then fail → redo, not recovery
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "c", name: "grep", arguments: { pattern: "x" } }],
+    }),
+    entry({ role: "toolResult", toolCallId: "c", toolName: "grep", isError: true, text: "error" }),
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "d", name: "grep", arguments: { pattern: "x" } }],
+    }),
+    entry({ role: "toolResult", toolCallId: "d", toolName: "grep", isError: true, text: "error" }),
+    // succeed then succeed → redo, NOT recovery
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "e", name: "read_file", arguments: { path: "a.ts" } }],
+    }),
+    entry({ role: "toolResult", toolCallId: "e", toolName: "read_file", isError: false }),
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "f", name: "read_file", arguments: { path: "a.ts" } }],
+    }),
+    entry({ role: "toolResult", toolCallId: "f", toolName: "read_file", isError: false }),
   ]);
+  assert.equal(viaTools.redoLoops, 3); // edit, grep, read
+  assert.equal(viaTools.recoveries, 1); // edit only
+  assert.deepEqual(viaTools.recoveryTools, [["edit_file", 1]]);
+});
+
+test("signatures: killed bash (exitCode null) is not a failure", () => {
+  const sig = computeFailureSignatures([
+    entry({
+      role: "bashExecution",
+      command: "sleep 999",
+      exitCode: undefined,
+      output: "",
+    }),
+  ]);
+  assert.equal(sig.failedCalls, 0);
 });
 
 test("aggregate: sums signatures and builds top lists across sessions", () => {

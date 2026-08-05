@@ -1,10 +1,19 @@
 /**
  * Divergence map: every abandoned branch in a session — where it forked,
  * how big it was, and whether it was cleanly eliminated (a branch_summary
- * names it) or silently starved (never resolved). Pure and client-safe.
+ * closes it) or silently starved (never resolved). Pure and client-safe.
  *
  * Entries must already carry tree metadata (depth/onMain, e.g. from
  * computeTree) — the main branch is the reference path.
+ *
+ * Real pi semantics for branch_summary (session-manager / agent-session):
+ * - parentId and fromId are the *navigation target* (new leaf / fork point),
+ *   never the abandoned branch root.
+ * - The summary is appended immediately after the abandoned leaf in file order.
+ * So hasSummary is true when the entry preceding a summary sits inside the
+ * abandoned subtree, or when fromId equals the branch's fork id (common
+ * /tree-back-to-fork case). fromId === "root" falls out of the preceding-
+ * entry check.
  */
 import type { ParsedEntry } from "./sessions.ts";
 
@@ -17,7 +26,7 @@ export interface Divergence {
   entries: number;
   /** text + thinking + output chars in the branch */
   chars: number;
-  /** a branch_summary explicitly closes this branch (fromId, or parented inside it) */
+  /** a branch_summary explicitly closes this branch */
   hasSummary: boolean;
   /** first line of the branch's first reasoning block */
   firstThinking?: string;
@@ -35,6 +44,8 @@ export function computeDivergences(entries: ParsedEntry[]): Divergence[] {
     if (arr) arr.push(e);
     else children.set(key, [e]);
   }
+  // file order — the entry before a branch_summary is the abandoned leaf
+  const indexById = new Map(entries.map((e, i) => [e.id, i]));
   const summaries = entries.filter((e) => e.kind === "branch_summary");
 
   const out: Divergence[] = [];
@@ -43,11 +54,14 @@ export function computeDivergences(entries: ParsedEntry[]): Divergence[] {
     const parent = root.parentId ? byId.get(root.parentId) : undefined;
     if (parent && !parent.onMain) continue; // inside an already-listed branch
 
-    // collect the whole subtree (iterative walk — depth caps are computeTree's job)
+    // collect the whole subtree (visited set: duplicate ids can self-cycle)
     const subtree: ParsedEntry[] = [];
+    const visited = new Set<string>();
     const stack = [root];
     while (stack.length) {
       const cur = stack.pop() as ParsedEntry;
+      if (visited.has(cur.id)) continue;
+      visited.add(cur.id);
       subtree.push(cur);
       const kids = children.get(cur.id);
       if (kids) for (const k of kids) stack.push(k);
@@ -68,16 +82,25 @@ export function computeDivergences(entries: ParsedEntry[]): Divergence[] {
     }
     if (!contentful) continue; // marker-only subtrees (e.g. session_info) are not branches
 
-    const ids = new Set(subtree.map((e) => e.id));
-    const hasSummary = summaries.some(
-      (s) =>
-        (s.fromId !== undefined && s.fromId === root.id) ||
-        (s.parentId != null && (s.parentId === root.id || ids.has(s.parentId))),
-    );
+    const ids = visited;
+    const forkId = root.parentId ?? "";
+    const hasSummary = summaries.some((s) => {
+      // secondary: navigate-to-fork (fromId is the fork / navigation target)
+      if (s.fromId !== undefined) {
+        if (s.fromId === forkId) return true;
+        if (forkId === "" && s.fromId === "root") return true;
+      }
+      // primary: summary is appended right after the abandoned leaf
+      const idx = indexById.get(s.id);
+      if (idx !== undefined && idx > 0 && ids.has(entries[idx - 1].id)) {
+        return true;
+      }
+      return false;
+    });
 
     out.push({
       rootId: root.id,
-      forkId: root.parentId ?? "",
+      forkId,
       entries: subtree.length,
       chars,
       hasSummary,

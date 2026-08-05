@@ -269,34 +269,28 @@ export function readEntries(filePath: string): ParsedEntry[] {
   return readEntriesFromText(readFileSync(filePath).toString("utf8"));
 }
 
-function parseSession(relPath: string, filePath: string): ParsedSession {
-  const rawText = readFileSync(filePath, "utf8");
-  const entries = readEntriesFromText(rawText);
-
-  const children = new Map<string, ParsedEntry[]>();
-  const header: Record<string, unknown> = {};
-  for (const line of rawText.split("\n")) {
-    if (!line.trim()) continue;
-    try {
-      const obj = JSON.parse(line) as Record<string, unknown>;
-      if (obj.type === "session") {
-        Object.assign(header, obj);
-        break;
-      }
-    } catch {
-      break;
-    }
-  }
-
-  for (const e of entries) {
-    const key = e.parentId ?? "";
-    const arr = children.get(key) ?? [];
-    arr.push(e);
-    children.set(key, arr);
-  }
-  computeTree(entries);
-
-  // stats
+/** Aggregate entry-derived stats (counts, tokens, signatures). Used by the
+ *  full parser and by `?until=` freezes so truncated views never leak
+ *  full-session totals. */
+export function computeEntryStats(entries: ParsedEntry[]): {
+  models: string[];
+  providers: string[];
+  messageCount: number;
+  assistantCount: number;
+  toolCallCount: number;
+  thinkingBlocks: number;
+  thinkingChars: number;
+  responseChars: number;
+  tokensIn: number;
+  tokensOut: number;
+  cost: number;
+  firstPrompt?: string;
+  name?: string;
+  hasBranches: boolean;
+  signatures: FailureSignatures;
+  createdAt: string;
+  updatedAt: string;
+} {
   const models = new Set<string>();
   const providers = new Set<string>();
   let messageCount = 0;
@@ -348,19 +342,10 @@ function parseSession(relPath: string, filePath: string): ParsedSession {
     if (e.kind === "session_info" && e.name) name = e.name;
   }
 
-  const first = entries[0]?.timestamp ?? (header.timestamp as string) ?? "";
+  const first = entries[0]?.timestamp ?? "";
   const last = entries.length ? entries[entries.length - 1].timestamp : first;
 
   return {
-    id: String(header.id ?? path.basename(filePath, ".jsonl")),
-    relPath,
-    filePath,
-    cwd: String(header.cwd ?? ""),
-    createdAt: first,
-    updatedAt: last,
-    name,
-    parentSession: header.parentSession as string | undefined,
-    firstPrompt,
     models: [...models],
     providers: [...providers],
     messageCount,
@@ -372,8 +357,102 @@ function parseSession(relPath: string, filePath: string): ParsedSession {
     tokensIn,
     tokensOut,
     cost,
+    firstPrompt,
+    name,
     hasBranches: entries.some((x) => !x.onMain),
     signatures: computeFailureSignatures(entries),
+    createdAt: first,
+    updatedAt: last,
+  };
+}
+
+/**
+ * Freeze a session at an entry: truncate, recompute the main branch from the
+ * cut, and recompute stats/signatures so agents never see future totals.
+ * Clones entries so the cached session is never mutated. Returns null when
+ * `untilId` is missing.
+ */
+export function freezeSessionAt(
+  session: ParsedSession,
+  untilId: string,
+): ParsedSession | null {
+  const idx = session.entries.findIndex((e) => e.id === untilId);
+  if (idx === -1) return null;
+  const entries = computeTree(
+    session.entries.slice(0, idx + 1).map((e) => ({ ...e })),
+  );
+  const stats = computeEntryStats(entries);
+  return {
+    ...session,
+    entries,
+    models: stats.models,
+    providers: stats.providers,
+    messageCount: stats.messageCount,
+    assistantCount: stats.assistantCount,
+    toolCallCount: stats.toolCallCount,
+    thinkingBlocks: stats.thinkingBlocks,
+    thinkingChars: stats.thinkingChars,
+    responseChars: stats.responseChars,
+    tokensIn: stats.tokensIn,
+    tokensOut: stats.tokensOut,
+    cost: stats.cost,
+    // keep the session's established name/firstPrompt when the freeze cuts
+    // before session_info / the first user message — identity is stable
+    firstPrompt: stats.firstPrompt ?? session.firstPrompt,
+    name: stats.name ?? session.name,
+    hasBranches: stats.hasBranches,
+    signatures: stats.signatures,
+    // createdAt stays the session start; updatedAt is the freeze point
+    updatedAt: stats.updatedAt || session.updatedAt,
+  };
+}
+
+function parseSession(relPath: string, filePath: string): ParsedSession {
+  const rawText = readFileSync(filePath, "utf8");
+  const entries = readEntriesFromText(rawText);
+
+  const header: Record<string, unknown> = {};
+  for (const line of rawText.split("\n")) {
+    if (!line.trim()) continue;
+    try {
+      const obj = JSON.parse(line) as Record<string, unknown>;
+      if (obj.type === "session") {
+        Object.assign(header, obj);
+        break;
+      }
+    } catch {
+      break;
+    }
+  }
+
+  computeTree(entries);
+  const stats = computeEntryStats(entries);
+  const first =
+    stats.createdAt || (typeof header.timestamp === "string" ? header.timestamp : "");
+
+  return {
+    id: String(header.id ?? path.basename(filePath, ".jsonl")),
+    relPath,
+    filePath,
+    cwd: String(header.cwd ?? ""),
+    createdAt: first,
+    updatedAt: stats.updatedAt || first,
+    name: stats.name,
+    parentSession: header.parentSession as string | undefined,
+    firstPrompt: stats.firstPrompt,
+    models: stats.models,
+    providers: stats.providers,
+    messageCount: stats.messageCount,
+    assistantCount: stats.assistantCount,
+    toolCallCount: stats.toolCallCount,
+    thinkingBlocks: stats.thinkingBlocks,
+    thinkingChars: stats.thinkingChars,
+    responseChars: stats.responseChars,
+    tokensIn: stats.tokensIn,
+    tokensOut: stats.tokensOut,
+    cost: stats.cost,
+    hasBranches: stats.hasBranches,
+    signatures: stats.signatures,
     fileSize: 0, // set by loadSession from stat
     entries,
   };

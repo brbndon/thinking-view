@@ -4,6 +4,14 @@
  * reading /api/sessions uses them to spot recurring failures, redo loops,
  * and file churn, and the archive aggregate sums them across sessions.
  * Client-safe: imports only types.
+ *
+ * Limits (read before treating numbers as "the model failed"):
+ * - redoLoops count any identical tool+args re-invocation (2nd+), including
+ *   intentional re-reads and successful re-runs — they are NOT failure-gated.
+ * - recoveries require ≥1 failed attempt in the loop AND a final success.
+ * - Arguments are canonicalized (sorted keys) so key order does not split loops.
+ * - When bashExecution entries exist, they are authoritative for bash: the
+ *   matching toolCall/toolResult pair is not double-counted.
  */
 import type { ParsedEntry } from "./sessions.ts";
 
@@ -14,11 +22,11 @@ export interface FailureSignatures {
   failedTools: [string, number][];
   /** tool outputs matching known error markers (heuristic) */
   errorOutputs: number;
-  /** repeated identical tool invocations: 2nd+ occurrence of the same tool+args */
+  /** repeated identical tool invocations: 2nd+ occurrence of the same tool+args (not failure-gated) */
   redoLoops: number;
   /** tool name → duplicated invocations, descending, capped at 10 */
   redoTools: [string, number][];
-  /** redo loops whose final attempt succeeded — recovery moves that worked */
+  /** redo loops with ≥1 failure whose final attempt succeeded */
   recoveries: number;
   /** tool name → resolved redo loops, descending, capped at 10 */
   recoveryTools: [string, number][];
@@ -48,11 +56,14 @@ export interface ArchiveFailureSignatures {
 const ERROR_MARKERS =
   /\b(?:error|failed|failure|exception|traceback|enoent|fatal|segmentation fault|command not found|npm err|exit status|timed out|timeout|permission denied|access denied|refused|cannot find module|cannot resolve module|syntax error|undefined is not a function)\b/i;
 
-/** "no errors" / "0 errors" / "without errors" read as success, not failure. */
+/**
+ * "no errors" / "0 errors" / "without errors" read as success phrasing.
+ * Strip those spans first so mixed output like "ERROR: … 0 errors" still flags.
+ */
 function hasErrorMarkers(text: string): boolean {
   if (!text) return false;
-  if (/\b(?:no|zero|0|without|none)\s+errors?\b/i.test(text)) return false;
-  return ERROR_MARKERS.test(text);
+  const stripped = text.replace(/\b(?:no|zero|0|without|none)\s+errors?\b/gi, " ");
+  return ERROR_MARKERS.test(stripped);
 }
 
 const FILE_TOOL_HINTS = ["edit", "write", "patch", "create", "delete", "rename", "move"];
@@ -68,6 +79,19 @@ const FILE_ARG_KEYS = [
   "dest",
 ];
 
+/** Stable JSON so {a,b} and {b,a} hash to the same redo key. */
+export function stableStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((v) => stableStringify(v)).join(",")}]`;
+  }
+  const obj = value as Record<string, unknown>;
+  const keys = Object.keys(obj).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableStringify(obj[k])}`).join(",")}}`;
+}
+
 /** Extract the primary file path from a tool call's arguments, if it has one. */
 function pathFromArgs(tool: string, args: Record<string, unknown>): string | null {
   const name = tool.toLowerCase();
@@ -81,7 +105,10 @@ function pathFromArgs(tool: string, args: Record<string, unknown>): string | nul
   for (const key of FILE_ARG_KEYS) {
     const v = args[key];
     if (typeof v !== "string" || !v || v.length > 200 || v.startsWith("-")) continue;
-    if (v.includes("/") || /\.[a-z0-9]{1,8}$/i.test(v)) return v;
+    // paths with a slash, a file extension, or a bare root filename (Makefile, LICENSE)
+    if (v.includes("/") || /\.[a-z0-9]{1,8}$/i.test(v) || /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(v)) {
+      return v;
+    }
   }
   return null;
 }
@@ -92,12 +119,41 @@ function sortedDesc(map: Map<string, number>, cap: number): [string, number][] {
   return [...map.entries()].sort((a, b) => b[1] - a[1]).slice(0, cap);
 }
 
+interface RedoHit {
+  name: string;
+  count: number;
+  succeeded?: boolean;
+  sawFailure: boolean;
+}
+
+function bumpRedo(
+  map: Map<string, RedoHit>,
+  key: string,
+  name: string,
+  outcome: { failed?: boolean; succeeded?: boolean },
+): void {
+  let hit = map.get(key);
+  if (!hit) {
+    hit = { name, count: 0, sawFailure: false };
+    map.set(key, hit);
+  }
+  hit.count++;
+  if (outcome.failed) hit.sawFailure = true;
+  if (outcome.succeeded !== undefined) hit.succeeded = outcome.succeeded;
+  if (outcome.failed) hit.succeeded = false;
+}
+
 export function computeFailureSignatures(entries: ParsedEntry[]): FailureSignatures {
   const failedByTool = new Map<string, number>();
-  const redoByKey = new Map<string, { name: string; count: number; succeeded?: boolean }>();
+  const redoByKey = new Map<string, RedoHit>();
   const churnByPath = new Map<string, number>();
   // pair tool calls with their results: toolCallId → succeeded (no result = unknown)
   const results = new Map<string, boolean>();
+  // When bashExecution records exist they are the authoritative bash record
+  // (one run = toolCall + toolResult + bashExecution). Prefer them so a single
+  // run is not counted twice for failures, error markers, or redo loops.
+  const hasBashExecution = entries.some((e) => e.role === "bashExecution");
+
   for (const e of entries) {
     if (e.role === "toolResult" && e.toolCallId) {
       results.set(e.toolCallId, e.isError !== true);
@@ -116,36 +172,42 @@ export function computeFailureSignatures(entries: ParsedEntry[]): FailureSignatu
 
     if (e.role === "toolResult") {
       const tool = e.toolName || "tool";
-      if (e.isError === true) {
-        failedCalls++;
-        failedByTool.set(tool, (failedByTool.get(tool) ?? 0) + 1);
+      // bashExecution is authoritative when present — skip the paired toolResult
+      if (hasBashExecution && tool === "bash") {
+        // still fall through for nothing — redo is driven by bashExecution
+      } else {
+        if (e.isError === true) {
+          failedCalls++;
+          failedByTool.set(tool, (failedByTool.get(tool) ?? 0) + 1);
+        }
+        if (hasErrorMarkers(e.text ?? "")) errorOutputs++;
       }
-      if (hasErrorMarkers(e.text ?? "")) errorOutputs++;
     } else if (e.role === "bashExecution") {
-      if (typeof e.exitCode === "number" && e.exitCode !== 0) {
+      // exitCode null/undefined (killed/cancelled) is not a counted failure
+      const failed = typeof e.exitCode === "number" && e.exitCode !== 0;
+      const succeeded = e.exitCode === 0;
+      if (failed) {
         failedCalls++;
         failedByTool.set("bash", (failedByTool.get("bash") ?? 0) + 1);
       }
       if (hasErrorMarkers(e.output ?? "")) errorOutputs++;
-      // treat a bashExecution as a "bash" tool call for redo detection:
-      // repeating the same shell command is the classic retry loop
       if (e.command) {
-        const key = "bash\n" + JSON.stringify({ command: e.command });
-        const hit = redoByKey.get(key);
-        if (hit) hit.count++;
-        else redoByKey.set(key, { name: "bash", count: 1 });
-        const cur = redoByKey.get(key);
-        if (cur) cur.succeeded = e.exitCode === 0;
+        const key = "bash\n" + stableStringify({ command: e.command });
+        bumpRedo(redoByKey, key, "bash", { failed, succeeded });
       }
     }
 
     for (const t of e.toolCalls ?? []) {
-      const key = t.name + "\n" + JSON.stringify(t.arguments ?? {});
-      const hit = redoByKey.get(key);
-      if (hit) hit.count++;
-      else redoByKey.set(key, { name: t.name, count: 1 });
-      const cur = redoByKey.get(key);
-      if (cur && results.has(t.id)) cur.succeeded = results.get(t.id);
+      // When bashExecution entries exist, skip bash toolCalls for redo — the
+      // bashExecution record is the single source of truth for that run.
+      if (!(hasBashExecution && t.name === "bash")) {
+        const key = t.name + "\n" + stableStringify(t.arguments ?? {});
+        const ok = results.has(t.id) ? results.get(t.id) : undefined;
+        bumpRedo(redoByKey, key, t.name, {
+          failed: ok === false,
+          succeeded: ok === true ? true : ok === false ? false : undefined,
+        });
+      }
       const p = pathFromArgs(t.name, t.arguments ?? {});
       if (p) churnByPath.set(p, (churnByPath.get(p) ?? 0) + 1);
     }
@@ -154,11 +216,12 @@ export function computeFailureSignatures(entries: ParsedEntry[]): FailureSignatu
   let redoLoops = 0;
   const redoByTool = new Map<string, number>();
   const recoveryByTool = new Map<string, number>();
-  for (const { name, count, succeeded } of redoByKey.values()) {
+  for (const { name, count, succeeded, sawFailure } of redoByKey.values()) {
     if (count >= 2) {
       redoLoops += count - 1;
       redoByTool.set(name, (redoByTool.get(name) ?? 0) + count - 1);
-      if (succeeded === true) {
+      // recovery: at least one failure in the loop, and the last attempt won
+      if (sawFailure && succeeded === true) {
         recoveryByTool.set(name, (recoveryByTool.get(name) ?? 0) + 1);
       }
     }
