@@ -12,6 +12,11 @@ const VARIANTS: { value: SessionPromptVariant; label: string; desc: string }[] =
     desc: "what the user was trying to do — and where things stand",
   },
   {
+    value: "postmortem",
+    label: "Post-mortem",
+    desc: "why the assistant did well or poorly, evidence-cited",
+  },
+  {
     value: "explain",
     label: "Explain like I'm new",
     desc: "plain-language recap for someone unfamiliar with AI assistants",

@@ -12,7 +12,8 @@ export type SessionPromptVariant =
   | "intent"
   | "resume"
   | "security"
-  | "notes";
+  | "notes"
+  | "postmortem";
 
 export interface SessionPromptInput {
   /** e.g. "http://127.0.0.1:3000" — use window.location.origin at runtime */
@@ -41,6 +42,21 @@ const VARIANTS: Record<
       "3. OUTCOME — was the intent fulfilled? What is done, what is still missing, uncertain, or blocked?",
       "4. NEXT STEP — the single most useful thing to do next.",
       "If the intent is ambiguous, list the plausible readings and the evidence for each.",
+    ].join("\n"),
+  },
+  postmortem: {
+    label: "Post-mortem",
+    desc: "why the assistant did well or poorly, evidence-cited",
+    body: [
+      "Review this session as a performance post-mortem of the assistant. Answer in seven parts:",
+      "1. VERDICT — the assistant's overall performance: good, mixed, or poor, in one or two sentences.",
+      "2. WENT WELL — what worked and WHY: the reasoning move, decision, or tool call that carried the session, with the evidence.",
+      "3. WENT WRONG — what failed and WHY: for each failure, name the earliest moment it became foreseeable and cite the entry where it began.",
+      "4. CAUSES — separate the assistant's contribution from everything else: prompt quality, task difficulty, missing or stale context, tool or environment failures, model limits. Label each cause proven, suggested, or speculative.",
+      "5. REFUSALS — conclusions the transcript cannot support. State them explicitly and say what evidence would be needed (for example, whether a different model, prompt, or skill would have done better — do not guess).",
+      "6. COMPETING EXPLANATIONS — where evidence is weak or ambiguous, give the alternative readings and the single observation that would disambiguate them.",
+      "7. NEXT SESSION — the two or three concrete changes most likely to improve the next session (prompt phrasing, model choice, a skill, a workflow change), each tied to a cited success or failure above.",
+      "Cite evidence for every claim: entry ids, quoted reasoning excerpts, tool call ids. Never smooth over a failure or inflate a success to make the session look better or worse than it was.",
     ].join("\n"),
   },
   explain: {

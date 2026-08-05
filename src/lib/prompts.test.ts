@@ -12,7 +12,7 @@ const base = {
 };
 
 test("sessionPrompt: every variant points the agent at the local API", () => {
-  for (const v of ["explain", "intent", "resume"] as const) {
+  for (const v of ["explain", "intent", "resume", "postmortem"] as const) {
     const p = sessionPrompt(base, v);
     assert.match(p, /http:\/\/127\.0\.0\.1:3000\/api\/sessions\/abc_123/);
     assert.match(p, /read-only/);
@@ -51,6 +51,20 @@ test("sessionPrompt: parent session id is embedded when present, absent otherwis
   assert.match(p, /\/api\/sessions\/parent_enc/);
   const q = sessionPrompt(base, "intent");
   assert.ok(!q.includes("parent session"), "no parent mention without a parent");
+});
+
+test("sessionPrompt: postmortem variant asks for verdict, causes, and refusals", () => {
+  const p = sessionPrompt(base, "postmortem");
+  assert.match(p, /VERDICT/);
+  assert.match(p, /WENT WELL/);
+  assert.match(p, /WENT WRONG/);
+  assert.match(p, /CAUSES/);
+  assert.match(p, /REFUSALS/);
+  assert.match(p, /COMPETING EXPLANATIONS/);
+  assert.match(p, /NEXT SESSION/);
+  assert.match(p, /Cite evidence for every claim/);
+  assert.match(p, /would have done better — do not guess/);
+  assert.notEqual(p, sessionPrompt(base, "intent"));
 });
 
 test("sessionPrompt: new variants exist and are distinct", () => {
