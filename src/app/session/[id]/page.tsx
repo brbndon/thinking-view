@@ -5,14 +5,18 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import type { ParsedEntry, ParsedSession } from "@/lib/sessions";
 import { computeTree } from "@/lib/tree";
-import { filterEntries } from "@/lib/filter";
+import { filterEntries, entryAnchorId } from "@/lib/filter";
 import { fmtCost, fmtDate, fmtDuration, fmtTokens } from "@/lib/format";
+import { encodeSessionId } from "@/lib/ids";
+import type { SessionPromptInput } from "@/lib/prompts";
 import { LiveDot, ModelBadge, Segmented, Stat, Wordmark, Hint } from "@/components/ui";
 import { ScaleMenu } from "@/components/scale-menu";
 import { Timeline } from "@/components/timeline";
 import { PromptMenu } from "@/components/prompt-menu";
 import { ExportMenu } from "@/components/export-menu";
 import { ReasoningOutline } from "@/components/reasoning-outline";
+import { DivergenceMap } from "@/components/divergence-map";
+import { SaveStatesPanel, useSaveStates } from "@/components/save-states";
 
 interface StreamMsg {
   entries?: ParsedEntry[];
@@ -36,6 +40,14 @@ export default function SessionPage() {
   const [recording, setRecording] = useState(false);
   const [liveIds, setLiveIds] = useState<Set<string>>(new Set());
   const bottomRef = useRef<HTMLDivElement>(null);
+  const { states, ids, toggle, remove } = useSaveStates(id);
+  const jumpTo = useCallback((entryId: string) => {
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    document.getElementById(entryAnchorId(entryId))?.scrollIntoView({
+      behavior: reduce ? "auto" : "smooth",
+      block: "start",
+    });
+  }, []);
 
   // initial fetch
   useEffect(() => {
@@ -174,6 +186,17 @@ export default function SessionPage() {
   const thoughtShare = totalChars ? Math.round((session.thinkingChars / totalChars) * 100) : 0;
   const forkedFrom = session.parentSession;
   const visible = filterEntries(session.entries, { all, thinkingOnly });
+  const saveInput: SessionPromptInput = {
+    origin: window.location.origin,
+    sessionId: id,
+    title: session.name ?? session.firstPrompt ?? "(untitled session)",
+    cwd: session.cwd,
+    models: session.models,
+    createdAt: session.createdAt,
+    ...(session.parentSession
+      ? { parentSessionId: encodeSessionId(session.parentSession) }
+      : {}),
+  };
 
   return (
     <main className="mx-auto max-w-3xl px-5 pb-24">
@@ -342,6 +365,16 @@ export default function SessionPage() {
       {/* reasoning outline */}
       <ReasoningOutline entries={visible} />
 
+      {/* abandoned paths and saved moments */}
+      <DivergenceMap entries={session.entries} />
+      <SaveStatesPanel
+        input={saveInput}
+        entries={session.entries}
+        states={states}
+        onRemove={remove}
+        onJump={jumpTo}
+      />
+
       {/* timeline */}
       <Timeline
         entries={session.entries}
@@ -349,6 +382,8 @@ export default function SessionPage() {
         thinkingOnly={thinkingOnly}
         liveIds={liveIds}
         fullReasoning={fullReasoning}
+        bookmarked={ids}
+        onToggleBookmark={toggle}
       />
       <div ref={bottomRef} className="h-1" />
 

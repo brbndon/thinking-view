@@ -50,3 +50,30 @@ export function truncateText(text: string, maxChars: number): string {
 export function entryAnchorId(id: string): string {
   return `tv-entry-${String(id).replace(/[^a-zA-Z0-9_-]/g, "")}`;
 }
+
+/** Short human label for an entry — used by save-states and jump lists. */
+export function entryShortLabel(e: ParsedEntry): string {
+  const first = (s: string) => s.split("\n")[0].slice(0, 80);
+  switch (e.kind) {
+    case "message":
+      if (e.role === "user") return `prompt · ${first(e.text ?? "") || "(empty)"}`;
+      if (e.role === "assistant") return first(e.text ?? e.thinking ?? "") || "(assistant)";
+      if (e.role === "bashExecution")
+        return `bash ${first(e.command ?? "")}`.slice(0, 84);
+      return `tool · ${e.toolName ?? "unknown"}`;
+    case "compaction":
+      return "context compacted";
+    case "branch_summary":
+      return "branch left behind";
+    case "model_change":
+      return `switched to ${e.modelId ?? "?"}`;
+    case "thinking_level_change":
+      return `thinking · ${e.thinkingLevel ?? "?"}`;
+    case "label":
+      return `label · ${e.label ?? ""}`;
+    case "custom_message":
+      return `custom · ${e.customType ?? "extension"}`;
+    default:
+      return e.kind;
+  }
+}

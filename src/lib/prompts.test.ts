@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessionPrompt, overviewPrompt, projectPrompt, archiveSkillPrompt } from "./prompts.ts";
+import { sessionPrompt, overviewPrompt, projectPrompt, archiveSkillPrompt, saveStatePrompt } from "./prompts.ts";
 
 const base = {
   origin: "http://127.0.0.1:3000",
@@ -96,6 +96,22 @@ test("sessionPrompt: shared rules cover scale summary and prompt-less sessions",
   assert.match(p, /one line summarizing the transcript at a glance/);
   assert.match(p, /no user prompt/);
   assert.match(p, /never from recency/);
+});
+
+test("saveStatePrompt: freezes the transcript at an entry for the duel and resume modes", () => {
+  const input = { ...base, entryId: "ab cd" };
+  const p = saveStatePrompt(input, "next");
+  assert.match(p, /until=ab%20cd/);
+  assert.match(p, /read-only/);
+  assert.match(p, /FROZEN PRESENT/);
+  assert.match(p, /PROPOSE/);
+  assert.match(p, /COMPARE/);
+  assert.match(p, /VERDICT/);
+  const c = saveStatePrompt(input, "continue");
+  assert.match(c, /until=ab%20cd/);
+  assert.match(c, /CURRENT STATE/);
+  assert.match(c, /FIRST ACTION/);
+  assert.notEqual(p, c);
 });
 
 test("overviewPrompt: points at the archive endpoint, read-only, grounded", () => {

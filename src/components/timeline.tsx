@@ -14,6 +14,10 @@ export interface TimelineProps {
   liveIds?: Set<string>;
   /** true = render every reasoning block uncapped */
   fullReasoning?: boolean;
+  /** entry ids with a save-state marker */
+  bookmarked?: Set<string>;
+  /** when set, entries show a hover bookmark button */
+  onToggleBookmark?: (entryId: string) => void;
 }
 
 export function Timeline({
@@ -22,6 +26,8 @@ export function Timeline({
   thinkingOnly,
   liveIds,
   fullReasoning = false,
+  bookmarked,
+  onToggleBookmark,
 }: TimelineProps) {
   const visible = filterEntries(entries, { all, thinkingOnly });
 
@@ -50,8 +56,26 @@ export function Timeline({
           key={e.id}
           id={entryAnchorId(e.id)}
           style={!e.onMain ? { marginLeft: Math.min(e.depth, 6) * 16 } : undefined}
-          className={`scroll-mt-16 ${liveIds?.has(e.id) ? "animate-flash rounded-lg" : ""}`}
+          className={`group relative scroll-mt-16 ${liveIds?.has(e.id) ? "animate-flash rounded-lg" : ""}`}
         >
+          {onToggleBookmark && bookmarkable(e) && (
+            <button
+              onClick={() => onToggleBookmark(e.id)}
+              aria-pressed={bookmarked?.has(e.id) ?? false}
+              title={
+                bookmarked?.has(e.id)
+                  ? "Remove this save-state"
+                  : "Save this moment as a save-state"
+              }
+              className={`absolute -left-3 top-0.5 z-10 rounded px-0.5 font-mono text-[11px] transition-opacity ${
+                bookmarked?.has(e.id)
+                  ? "text-ember opacity-100"
+                  : "text-faint opacity-0 hover:text-mute group-hover:opacity-100"
+              }`}
+            >
+              ⚑
+            </button>
+          )}
           <EntryView e={e} thinkingOnly={thinkingOnly} live={!!liveIds?.has(e.id)} fullReasoning={fullReasoning} />
           {!e.onMain && (
             <div className="mt-1 flex items-center gap-1.5 pl-1 font-mono text-[10px] text-faint">
@@ -66,6 +90,11 @@ export function Timeline({
       ))}
     </div>
   );
+}
+
+/** entries worth bookmarking: anything with substance, not the tiny markers */
+function bookmarkable(e: ParsedEntry): boolean {
+  return e.kind === "message" || e.kind === "compaction" || e.kind === "branch_summary";
 }
 
 function EntryView({

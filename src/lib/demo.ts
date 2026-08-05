@@ -76,7 +76,7 @@ export function buildDemoSession(): ParsedSession {
     // e4 — assistant edits the file
     {
       id: "e4",
-      parentId: "e2",
+      parentId: "e3", // the tool result feeds the next step (e3 stays on the main branch)
       timestamp: at(2),
       kind: "message",
       role: "assistant",
@@ -204,6 +204,7 @@ export function buildDemoSession(): ParsedSession {
       parentId: "e9",
       timestamp: at(5.5),
       kind: "branch_summary",
+      fromId: "b1", // closes the abandoned b1 branch
       summary:
         "An alternate approach (defining the dark palette in a new CSS file and swapping stylesheets) was explored and abandoned: the build failed on an unescaped selector, and the variable-based approach was simpler anyway.",
       usage: usage(2_900, 240, 0.003),

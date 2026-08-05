@@ -54,6 +54,7 @@ export function entryToPiJsonl(e: ParsedEntry): string {
       break;
     case "branch_summary":
       base.summary = e.summary;
+      base.fromId = e.fromId;
       base.usage = e.usage;
       break;
     case "label":

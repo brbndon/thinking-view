@@ -99,6 +99,7 @@ export interface ParsedEntry {
   modelId?: string; // model_change
   thinkingLevel?: string; // thinking_level_change
   summary?: string; // compaction / branch_summary
+  fromId?: string; // branch_summary — the branch root this summary closes
   tokensBefore?: number; // compaction
   name?: string; // session_info
   customType?: string; // custom / custom_message
@@ -218,6 +219,7 @@ function parseEntryLine(line: string): ParsedEntry | null {
       break;
     case "branch_summary":
       entry.summary = raw.summary as string;
+      entry.fromId = raw.fromId as string | undefined;
       entry.usage = raw.usage as Usage | undefined;
       break;
     case "custom_message": {

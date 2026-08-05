@@ -18,12 +18,20 @@ interface ListData {
   totals: { sessions: number; tokens: number; cost: number; thinkingChars: number };
 }
 
-function CopyArchiveButton({ label, title, prompt }: { label: string; title: string; prompt: string }) {
+function CopyArchiveButton({
+  label,
+  title,
+  getPrompt,
+}: {
+  label: string;
+  title: string;
+  getPrompt: () => string;
+}) {
   const [copied, setCopied] = useState(false);
   const [failed, setFailed] = useState(false);
   const copy = async () => {
     try {
-      await copyText(prompt);
+      await copyText(getPrompt());
       setCopied(true);
       setFailed(false);
     } catch {
@@ -304,12 +312,12 @@ export default function IndexPage() {
         <CopyArchiveButton
           label="⧉ copy archive prompt"
           title="Copy a prompt that hands your whole archive to another agent session"
-          prompt={overviewPrompt(window.location.origin)}
+          getPrompt={() => overviewPrompt(window.location.origin)}
         />
         <CopyArchiveButton
           label="⧉ copy skill draft"
           title="Distill a cross-session SKILL.md — patterns that recur across your archive"
-          prompt={archiveSkillPrompt(window.location.origin)}
+          getPrompt={() => archiveSkillPrompt(window.location.origin)}
         />
       </div>
 

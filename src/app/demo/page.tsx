@@ -10,6 +10,7 @@ import { ScaleMenu } from "@/components/scale-menu";
 import { Timeline } from "@/components/timeline";
 import { ExportMenu } from "@/components/export-menu";
 import { ReasoningOutline } from "@/components/reasoning-outline";
+import { DivergenceMap } from "@/components/divergence-map";
 
 /**
  * Sample session — lets newcomers click through the interface (reasoning
@@ -170,6 +171,9 @@ export default function DemoPage() {
 
       {/* reasoning outline */}
       <ReasoningOutline entries={visible} />
+
+      {/* abandoned paths */}
+      <DivergenceMap entries={session.entries} />
 
       <Timeline
         entries={session.entries}

@@ -58,6 +58,14 @@ npm run dev
 - **Reasoning outline** — a clickable index of every reasoning step in the
   session (model, first line, size); jump straight to any block to read the
   route the model took.
+- **Divergence map** — every abandoned branch listed with its fork point,
+  size, and whether it was cleanly eliminated (summarized) or silently
+  starved (never resolved); jump straight to the fork.
+- **Save-states** — hover any entry and click the ⚑ marker to bookmark a
+  moment (stored in this browser only, never in your session files). Each
+  saved moment can continue the work from that exact point via a frozen
+  transcript, or duel it: an agent proposes the move the assistant should
+  have made, with the future hidden.
 - **Thinking truncation** — reasoning blocks longer than 6,000 characters
   render only their start with a "show full reasoning" button; the "full
   reasoning" toggle uncaps every block at once.
@@ -81,7 +89,9 @@ npm run dev
   claim evidence-cited), distills a ready-to-save SKILL.md draft, explains
   it in plain language, produces a resume brief, runs a security review, or
   writes release notes. The home page has a matching "archive prompt" for the
-  whole store and per-project prompts for each directory group.
+  whole store, an "archive skill draft" that distills a cross-session
+  SKILL.md from patterns that recur across sessions, and per-project prompts
+  for each directory group.
 - **UI scale** — the zoom control in the top bar (90–125%, default 110%)
   scales the whole interface; your choice is remembered across visits and
   stacks with your browser's own zoom.
@@ -106,13 +116,19 @@ The generated prompt always contains:
 - the skill-draft variant emits a complete, validated SKILL.md (rules with
   triggers, safeguards, and a provenance section to delete after review),
   meant to be saved to `~/.pi/agent/skills/<name>/SKILL.md`.
+- Save-state bookmarks generate their own prompts: **what next?** (the
+  counterfactual duel — propose the move the assistant should have made,
+  with the future hidden) or **continue** (resume the work from the frozen
+  point). Both fetch the transcript with `?until=<entryId>`, so the server
+  freezes it at the saved moment.
 
 The archive prompt (`⧉ copy archive prompt` on the home page) does the same
 for the whole store via `GET /api/sessions`; each project group has its own
 `⧉ copy project prompt` scoped to one working directory. Both mine the
 per-session `signatures` and the archive `failureSignatures` aggregate to
 surface recurring failure patterns — the raw material for the skill-draft
-variant.
+variant. The `⧉ copy skill draft` button runs the same mining but outputs a
+complete cross-session SKILL.md instead of a report.
 
 Because the server binds to 127.0.0.1, only agents on this machine can reach
 it — the prompts work as-is in any local pi session.
@@ -179,11 +195,12 @@ The UI scale (90–125%, default 110%) is a per-browser setting stored in
 
 - `GET /api/sessions` — all sessions with stats, model/dir aggregates, and a
   `failureSignatures` archive aggregate; every session carries a
-  `signatures` object (failed calls, error-marked outputs, redo loops, file
-  churn, compactions, branch summaries, off-main entries) so agents can mine
-  recurring failure patterns across sessions
+  `signatures` object (failed calls, error-marked outputs, redo loops,
+  recovery loops, file churn, compactions, branch summaries, off-main
+  entries) so agents can mine recurring failure patterns across sessions
 - `GET /api/sessions/<id>` — full session (id is base64url of the path
-  relative to the session dir)
+  relative to the session dir); append `?until=<entryId>` to freeze the
+  transcript at an entry (truncated, main branch recomputed from the cut)
 - `GET /api/sessions/<id>/stream` — SSE: `snapshot`, `delta`, `ping` events
 
 The JSON endpoints are deliberately agent-friendly: same-machine agents can

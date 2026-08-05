@@ -261,3 +261,60 @@ export function archiveSkillPrompt(origin: string): string {
     "- Keep the file lean: no filler, no generic advice the agent would follow anyway, at most 10 rules and safeguards combined.",
   ].join("\n");
 }
+
+export type SaveStateMode = "next" | "continue";
+
+export interface SaveStateInput extends SessionPromptInput {
+  entryId: string;
+}
+
+/** Prompt for a saved moment (a bookmark on an entry): resume the work from
+ *  a frozen point, or duel the transcript — propose the move the model
+ *  should have made with the future hidden. */
+export function saveStatePrompt(input: SaveStateInput, mode: SaveStateMode): string {
+  const modelList =
+    input.models.length > 0
+      ? `Models used: ${input.models.join(", ")}`
+      : "Models used: (none recorded)";
+  const header = [
+    "You are analyzing a recorded session of pi, a local AI coding assistant that runs on this machine, from a frozen point in time.",
+    "",
+    "Fetch the transcript with a freeze point — the server returns it truncated at the saved entry:",
+    `1. Fetch: ${input.origin}/api/sessions/${input.sessionId}?until=${encodeURIComponent(input.entryId)}  (JSON — the transcript ends at entry ${input.entryId})`,
+    "2. If that URL does not respond, tell me to start the Thinking View app and retry.",
+    "3. The API is strictly read-only.",
+    "",
+    `Session: ${input.title}`,
+    `Working directory: ${input.cwd}`,
+    modelList,
+    `Started: ${input.createdAt}`,
+    ...(input.parentSessionId
+      ? [`Forked from a parent session — fetch it for context: ${input.origin}/api/sessions/${input.parentSessionId} (read it especially when the task in this session is unclear).`]
+      : []),
+  ].join("\n");
+
+  if (mode === "next") {
+    return [
+      header,
+      "",
+      "Your task — the counterfactual duel:",
+      `1. FROZEN PRESENT — everything after entry ${input.entryId} is unseen to you. Treat that entry as the present moment.`,
+      "2. PROPOSE — the single next move the assistant should make from that exact state: the reasoning, the tool call with arguments, or the question back to the user. Justify it with only the evidence available up to the freeze point.",
+      "3. COMPARE — then fetch the full transcript (same URL without ?until) and read what the assistant actually did next.",
+      "4. VERDICT — was the actual move better, worse, or equal to yours? What information was it missing that you had, or vice versa? What should it have done differently?",
+      "Be concrete and cite entry ids. If the frozen state is mid-disaster, say what the recovery move should have been.",
+    ].join("\n");
+  }
+
+  return [
+    header,
+    "",
+    "Continue the work from the frozen state as if the session had ended there:",
+    "1. CURRENT STATE — what exists at that point (files changed, commands run, artifacts produced).",
+    "2. COMPLETED — what is finished and verified.",
+    "3. OUTSTANDING — remaining work, in priority order.",
+    "4. FIRST ACTION — the concrete next step, including the exact command if one is needed.",
+    "5. RISKS — errors, failed commands, questionable decisions, or security concerns visible up to the freeze point.",
+    "Ground every claim in the transcript and cite entry ids. Never invent details.",
+  ].join("\n");
+}
