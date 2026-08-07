@@ -10,7 +10,7 @@ export function ModelBadge({
   return (
     <span
       title={provider ? `${provider} · ${model}` : model}
-      className="inline-flex items-center whitespace-nowrap rounded border border-ember-line/40 bg-ember/[0.05] px-1.5 py-px font-mono text-[11px] leading-4 text-ember-dim"
+      className="inline-flex items-center whitespace-nowrap rounded-md border border-ember-line/45 bg-ember/[0.07] px-2 py-0.5 font-mono text-[10px] leading-4 text-ember-dim"
     >
       {shortModel(model)}
     </span>
@@ -36,10 +36,12 @@ export function LiveDot({
 
 export function Wordmark({ live = false }: { live?: boolean }) {
   return (
-    <span className="font-serif text-[17px] italic tracking-tight text-inktext">
-      Thinking&nbsp;View
+    <span className="inline-flex items-center gap-2 font-sans text-[13px] font-semibold tracking-[-0.02em] text-inktext">
+      <span className="flex h-6 w-6 items-center justify-center rounded-[8px] border border-ember-line/50 bg-ember/[0.09] text-[11px] text-ember">↯</span>
+      Thinking View
       <span
-        className={`ml-2 inline-block h-1.5 w-1.5 rounded-full align-middle ${
+        aria-hidden
+        className={`h-1.5 w-1.5 rounded-full ${
           live ? "animate-pulse-dot bg-ember" : "bg-ember/60"
         }`}
       />
@@ -60,7 +62,7 @@ export function Segmented({
     <div
       role="radiogroup"
       aria-label="view mode"
-      className="inline-flex rounded-lg border border-hairline bg-panel p-0.5"
+      className="inline-flex rounded-md border border-hairline bg-panel/80 p-0.5"
     >
       {options.map((o) => (
         <button
@@ -80,7 +82,7 @@ export function Segmented({
           }}
           className={`rounded-md px-3 py-1 font-mono text-[11px] transition-colors ${
             value === o.value
-              ? "bg-raise text-inktext"
+              ? "bg-raise text-inktext shadow-sm"
               : "text-faint hover:text-mute"
           }`}
         >

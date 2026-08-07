@@ -16,7 +16,7 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="mb-10">
+    <section className="mb-14">
       <p className="mb-1 font-mono text-[10px] uppercase tracking-[0.16em] text-ember-dim">
         {overline}
       </p>
@@ -32,7 +32,7 @@ function Section({
 
 function Term({ name, children }: { name: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-hairline bg-panel/50 px-4 py-2.5">
+    <div className="tv-surface rounded-xl px-4 py-3">
       <dt className="font-mono text-[11px] uppercase tracking-[0.12em] text-ember-dim">
         {name}
       </dt>
@@ -56,10 +56,10 @@ function Step({ n, children }: { n: number; children: React.ReactNode }) {
 
 export default function GuidePage() {
   return (
-    <main className="mx-auto max-w-2xl px-5 pb-24">
+    <main className="tv-shell mx-auto max-w-3xl px-5 pb-24 sm:px-8">
       {/* top bar */}
-      <header className="sticky top-0 z-10 -mx-5 mb-8 border-b border-hairline bg-ink/85 px-5 py-3 backdrop-blur">
-        <div className="flex items-center gap-4">
+      <header className="tv-chrome sticky top-0 z-10 -mx-5 mb-14 border-b px-5 py-4 sm:-mx-8 sm:px-8">
+        <div className="mx-auto flex max-w-3xl items-center gap-4">
           <Link
             href="/"
             className="font-mono text-[12px] text-faint transition-colors hover:text-inktext"
@@ -73,7 +73,8 @@ export default function GuidePage() {
         </div>
       </header>
 
-      <h1 className="font-sans text-[26px] font-semibold leading-tight text-inktext">
+      <p className="tv-eyebrow mb-4 font-mono text-[10px] text-ember-dim">field guide</p>
+      <h1 className="tv-display text-[clamp(2.25rem,6vw,4rem)] font-semibold text-inktext">
         How to read this site
       </h1>
       <p className="mt-3 font-serif text-[16.5px] italic leading-relaxed text-mute">

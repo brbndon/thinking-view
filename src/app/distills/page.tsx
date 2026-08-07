@@ -232,8 +232,8 @@ export default function DistillsPage() {
     saving || !form.sessionId || !form.text.trim() || sessions === null;
 
   return (
-    <main className="mx-auto w-full max-w-3xl px-5 pb-16 pt-6">
-      <header className="flex items-center gap-3">
+    <main className="tv-shell mx-auto w-full max-w-4xl px-5 pb-20 pt-6 sm:px-8">
+      <header className="tv-chrome sticky top-0 z-10 -mx-5 flex items-center gap-3 border-b px-5 py-4 sm:-mx-8 sm:px-8">
         <Wordmark />
         <span className="font-mono text-[11px] text-faint">/ distills</span>
         <span className="grow" />
@@ -267,7 +267,11 @@ export default function DistillsPage() {
         </p>
       )}
 
-      <p className="mt-5 max-w-2xl text-[12.5px] leading-relaxed text-mute">
+      <div className="mt-12 max-w-2xl">
+        <p className="tv-eyebrow mb-4 font-mono text-[10px] text-ember-dim">review corpus</p>
+        <h1 className="tv-display text-[clamp(2.25rem,6vw,4rem)] font-semibold text-inktext">Distill the signal.</h1>
+      </div>
+      <p className="mt-5 max-w-2xl text-[14px] leading-relaxed text-mute">
         The distillation corpus: reports saved from third-party agent sessions,
         each pinned to the session it reviewed. Citation checks validate every
         cited entry id against the real session — click any id to jump to that
@@ -275,7 +279,7 @@ export default function DistillsPage() {
       </p>
 
       {/* save form */}
-      <section className="mt-5 rounded-lg border border-hairline bg-panel p-4">
+      <section className="tv-surface mt-8 rounded-2xl p-5">
         <h2 className="font-mono text-[10.5px] uppercase tracking-[0.14em] text-faint">
           save a distillation
         </h2>
@@ -400,7 +404,7 @@ export default function DistillsPage() {
 
       {/* detail */}
       {selectedId && (
-        <section className="mt-6 rounded-lg border border-hairline bg-panel p-4">
+        <section className="tv-surface mt-8 rounded-2xl p-5">
           {!detail ? (
             <p className="font-mono text-[11px] text-faint">loading…</p>
           ) : (

@@ -147,23 +147,15 @@ export default function IndexPage() {
   };
 
   return (
-    <main className="mx-auto max-w-4xl px-5 pb-24">
-      {/* top bar */}
-      <header className="sticky top-0 z-10 -mx-5 mb-6 border-b border-hairline bg-ink/85 px-5 py-3 backdrop-blur">
-        <div className="flex items-center gap-4">
+    <main className="tv-shell mx-auto max-w-5xl px-5 pb-24 sm:px-8">
+      {/* quiet, floating navigation */}
+      <header className="tv-chrome sticky top-0 z-10 -mx-5 mb-14 border-b px-5 py-4 sm:-mx-8 sm:px-8">
+        <div className="mx-auto flex max-w-5xl items-center gap-5">
           <Wordmark />
-          <Link
-            href="/guide"
-            className="font-mono text-[11px] text-faint transition-colors hover:text-inktext"
-          >
-            guide
-          </Link>
-          <Link
-            href="/distills"
-            className="font-mono text-[11px] text-faint transition-colors hover:text-inktext"
-          >
-            distills
-          </Link>
+          <nav className="ml-3 flex items-center gap-4" aria-label="Primary navigation">
+            <Link href="/guide" className="font-mono text-[10px] text-faint transition-colors hover:text-inktext">guide</Link>
+            <Link href="/distills" className="font-mono text-[10px] text-faint transition-colors hover:text-inktext">distills</Link>
+          </nav>
           <ScaleMenu />
           {data && (
             <div className="ml-auto hidden items-center gap-4 font-mono text-[11px] text-faint sm:flex">
@@ -175,17 +167,26 @@ export default function IndexPage() {
         </div>
       </header>
 
+      {/* orientation */}
+      <section className="mb-10 max-w-2xl">
+        <p className="tv-eyebrow mb-4 font-mono text-[10px] text-ember-dim">session archive · read only</p>
+        <h1 className="tv-display text-[clamp(2.5rem,6vw,4.5rem)] font-semibold text-inktext">The work behind the work.</h1>
+        <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-mute">A calm view into your pi conversations. Follow the decisions, tools, and reasoning that shaped each result.</p>
+      </section>
+
       {/* controls */}
-      <div className="mb-5 flex flex-col gap-3">
+      <div className="tv-surface mb-10 flex flex-col gap-4 rounded-2xl p-4 sm:p-5">
+        <label className="tv-eyebrow font-mono text-[10px] text-faint" htmlFor="session-search">Find a conversation</label>
         <input
+          id="session-search"
           ref={searchRef}
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search prompts…  ( / )"
           spellCheck={false}
-          className="w-full rounded-lg border border-hairline bg-panel px-3.5 py-2 font-sans text-[14px] text-inktext outline-none transition-colors placeholder:text-faint focus:border-ember-line/60"
+          className="tv-control w-full rounded-xl px-4 py-3 font-sans text-[14px] text-inktext outline-none placeholder:text-faint focus:border-ember-line/60"
         />
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Filter by model">
           {data?.models.map(({ model, count }) => {
             const active = selectedModels.has(model);
             return (
@@ -193,7 +194,7 @@ export default function IndexPage() {
                 key={model}
                 onClick={() => toggleModel(model)}
                 title={`${count} session${count === 1 ? "" : "s"}`}
-                className={`rounded border px-2 py-0.5 font-mono text-[11px] transition-colors ${
+                className={`rounded-md border px-2.5 py-1 font-mono text-[10px] transition-colors ${
                   active
                     ? "border-ember-line/70 bg-ember/15 text-ember"
                     : "border-hairline bg-panel text-faint hover:text-mute"
@@ -210,7 +211,7 @@ export default function IndexPage() {
             <select
               value={selectedDir}
               onChange={(e) => setSelectedDir(e.target.value)}
-              className="max-w-full rounded-lg border border-hairline bg-panel px-2.5 py-1.5 font-mono text-[11.5px] text-mute outline-none focus:border-ember-line/60"
+              className="tv-control max-w-full rounded-md px-3 py-2 font-mono text-[10.5px] text-mute outline-none focus:border-ember-line/60"
             >
               <option value="">all projects</option>
               {data.dirs.map(({ dir, count }) => (
@@ -265,8 +266,8 @@ export default function IndexPage() {
       ) : (
         <div className="flex flex-col">
           {groups.map(([dir, sessions]) => (
-            <section key={dir} className="mb-6">
-              <h2 className="mb-1 flex items-center gap-2 font-mono text-[10.5px] uppercase tracking-[0.14em] text-faint">
+            <section key={dir} className="mb-12">
+              <h2 className="tv-eyebrow mb-3 flex items-center gap-2 font-mono text-[10px] text-faint">
                 {dir}
                 <span className="text-ember-line/70">· {sessions.length}</span>
                 <CopyPromptButton

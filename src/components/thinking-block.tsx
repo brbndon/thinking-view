@@ -31,7 +31,7 @@ export function ThinkingBlock({
 
   return (
     <div
-      className={`rounded-lg border transition-colors ${
+      className={`rounded-xl border transition-colors ${
         open
           ? "border-ember-line/50 bg-ember/[0.04]"
           : "border-ember-line/30 bg-ember/[0.03] hover:bg-ember/[0.06]"

@@ -49,7 +49,7 @@ export function Timeline({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-7">
       {visible.map((e) => (
         // scroll-mt-16: keep outline jumps clear of the sticky top bar
         <div
@@ -172,7 +172,7 @@ function EntryView({
 
 function UserEntry({ e }: { e: ParsedEntry }) {
   return (
-    <div className="rounded-lg border border-hairline bg-panel/60 px-4 py-3">
+    <div className="tv-surface rounded-xl px-5 py-4">
       <div className="mb-1 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
         <span>Prompt</span>
         <Hint text="What you typed — your request to the assistant." />
@@ -186,7 +186,7 @@ function UserEntry({ e }: { e: ParsedEntry }) {
 
 function CustomMessageEntry({ e }: { e: ParsedEntry }) {
   return (
-    <div className="rounded-lg border border-hairline bg-panel/60 px-4 py-3">
+    <div className="tv-surface rounded-xl px-5 py-4">
       <div className="mb-1 font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
         custom · {e.customType ?? "extension"}
       </div>

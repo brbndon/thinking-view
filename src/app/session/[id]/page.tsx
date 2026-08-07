@@ -190,7 +190,7 @@ export default function SessionPage() {
 
   if (error) {
     return (
-      <main className="mx-auto max-w-4xl px-5 py-20 text-center">
+      <main className="tv-shell mx-auto max-w-4xl px-5 py-24 text-center">
         <p className="font-serif text-[18px] italic text-mute">{error}</p>
         <p className="mt-4">
           <Link href="/" className="font-mono text-[12px] text-ember-dim hover:text-ember">
@@ -203,7 +203,7 @@ export default function SessionPage() {
 
   if (!session) {
     return (
-      <main className="mx-auto max-w-4xl px-5 py-20">
+      <main className="tv-shell mx-auto max-w-4xl px-5 py-24">
         <div className="animate-pulse space-y-3" aria-hidden>
           <div className="h-6 w-56 rounded bg-raise" />
           <div className="h-4 w-96 max-w-full rounded bg-raise/70" />
@@ -231,10 +231,10 @@ export default function SessionPage() {
   };
 
   return (
-    <main className="mx-auto max-w-3xl px-5 pb-24">
+    <main className="tv-shell mx-auto max-w-4xl px-5 pb-24 sm:px-8">
       {/* top bar */}
-      <header className="sticky top-0 z-10 -mx-5 mb-6 border-b border-hairline bg-ink/85 px-5 py-3 backdrop-blur">
-        <div className="flex items-center gap-4">
+      <header className="tv-chrome sticky top-0 z-10 -mx-5 mb-12 border-b px-5 py-4 sm:-mx-8 sm:px-8">
+        <div className="mx-auto flex max-w-4xl items-center gap-4">
           <Link
             href="/"
             className="font-mono text-[12px] text-faint transition-colors hover:text-inktext"
@@ -272,7 +272,8 @@ export default function SessionPage() {
 
       {/* identity */}
       <div className="mb-6">
-        <h1 className="font-sans text-[21px] leading-snug text-inktext">
+        <p className="tv-eyebrow mb-4 font-mono text-[10px] text-ember-dim">session / trace</p>
+        <h1 className="tv-display max-w-3xl text-[clamp(2rem,5vw,3.25rem)] font-semibold text-inktext">
           {session.name ?? session.firstPrompt ?? "(untitled session)"}
         </h1>
         {session.name && session.firstPrompt && (
@@ -299,7 +300,7 @@ export default function SessionPage() {
       </div>
 
       {/* stats + controls */}
-      <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-hairline bg-panel/50 px-4 py-3">
+      <div className="tv-surface mb-10 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl px-4 py-4 sm:px-5">
         <Stat
           label="msgs"
           value={String(session.messageCount)}
@@ -361,7 +362,7 @@ export default function SessionPage() {
             <button
               onClick={() => setThinkingOnly((v) => !v)}
               aria-pressed={thinkingOnly}
-              className={`rounded-lg border px-3 py-1 font-mono text-[11px] transition-colors ${
+              className={`tv-control rounded-md border px-3 py-1.5 font-mono text-[10px] transition-colors ${
                 thinkingOnly
                   ? "border-ember-line/70 bg-ember/15 text-ember"
                   : "border-hairline bg-panel text-faint hover:text-mute"
@@ -378,7 +379,7 @@ export default function SessionPage() {
             <button
               onClick={() => setFullReasoning((v) => !v)}
               aria-pressed={fullReasoning}
-              className={`rounded-lg border px-3 py-1 font-mono text-[11px] transition-colors ${
+              className={`tv-control rounded-md border px-3 py-1.5 font-mono text-[10px] transition-colors ${
                 fullReasoning
                   ? "border-ember-line/70 bg-ember/15 text-ember"
                   : "border-hairline bg-panel text-faint hover:text-mute"

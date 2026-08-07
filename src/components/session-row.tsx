@@ -14,11 +14,11 @@ export function SessionRow({ s }: { s: SessionSummary }) {
   return (
     <Link
       href={`/session/${encodeSessionId(s.relPath)}`}
-      className="group block border-b border-hairline px-1 py-3 transition-colors hover:bg-raise/60"
+      className="group block border-b border-hairline/80 px-3 py-4 transition-colors hover:bg-raise/45 sm:px-4"
     >
       <div className="flex items-center gap-3">
         <span
-          className="min-w-0 flex-1 truncate font-sans text-[14.5px] text-inktext transition-colors group-hover:text-ember-dim"
+          className="min-w-0 flex-1 truncate font-sans text-[15px] font-medium tracking-[-0.01em] text-inktext transition-colors group-hover:text-ember"
           title={title}
         >
           {title}
@@ -35,7 +35,7 @@ export function SessionRow({ s }: { s: SessionSummary }) {
           {fmtAgo(s.updatedAt)}
         </span>
       </div>
-      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
         {s.models.map((m) => (
           <ModelBadge key={m} model={m} />
         ))}
@@ -51,7 +51,7 @@ export function SessionRow({ s }: { s: SessionSummary }) {
         )}
         <span className="ml-auto hidden items-center gap-1.5 md:flex">
           <span
-            className="h-1 w-16 overflow-hidden rounded-full bg-raise"
+            className="h-1 w-16 overflow-hidden rounded-full bg-raise/80"
             title={`${Math.round(share * 100)}% of written text was reasoning`}
           >
             <span

@@ -29,10 +29,10 @@ export default function DemoPage() {
   const visible = filterEntries(session.entries, { all, thinkingOnly });
 
   return (
-    <main className="mx-auto max-w-3xl px-5 pb-24">
+    <main className="tv-shell mx-auto max-w-4xl px-5 pb-24 sm:px-8">
       {/* top bar */}
-      <header className="sticky top-0 z-10 -mx-5 mb-6 border-b border-hairline bg-ink/85 px-5 py-3 backdrop-blur">
-        <div className="flex items-center gap-4">
+      <header className="tv-chrome sticky top-0 z-10 -mx-5 mb-12 border-b px-5 py-4 sm:-mx-8 sm:px-8">
+        <div className="mx-auto flex max-w-4xl items-center gap-4">
           <Link
             href="/"
             className="font-mono text-[12px] text-faint transition-colors hover:text-inktext"
@@ -48,7 +48,7 @@ export default function DemoPage() {
       </header>
 
       {/* notice */}
-      <div className="mb-6 rounded-lg border border-dashed border-hairline px-4 py-3">
+      <div className="tv-surface mb-10 rounded-2xl px-5 py-4">
         <p className="font-serif text-[14px] italic text-mute">
           This is a made-up conversation, shown so you can try the interface.
         </p>
@@ -69,7 +69,8 @@ export default function DemoPage() {
 
       {/* identity */}
       <div className="mb-6">
-        <h1 className="font-sans text-[21px] leading-snug text-inktext">
+        <p className="tv-eyebrow mb-4 font-mono text-[10px] text-ember-dim">sample / orientation</p>
+        <h1 className="tv-display max-w-3xl text-[clamp(2rem,5vw,3.25rem)] font-semibold text-inktext">
           {session.name}
         </h1>
         <p className="mt-1 line-clamp-2 font-sans text-[13.5px] text-mute">
@@ -82,7 +83,7 @@ export default function DemoPage() {
       </div>
 
       {/* stats + controls */}
-      <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-lg border border-hairline bg-panel/50 px-4 py-3">
+      <div className="tv-surface mb-10 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl px-4 py-4 sm:px-5">
         <Stat
           label="msgs"
           value={String(session.messageCount)}
