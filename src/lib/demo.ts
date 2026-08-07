@@ -4,7 +4,7 @@
  * have real pi sessions. Client-safe: only plain data + computeTree.
  */
 import { computeTree } from "./tree.ts";
-import { computeFailureSignatures } from "./signatures.ts";
+import { computeEntryStats } from "./stats.ts";
 import type { ParsedEntry, ParsedSession, Usage } from "./sessions";
 
 const T0 = "2025-06-01T09:12:00Z";
@@ -231,44 +231,7 @@ export function buildDemoSession(): ParsedSession {
   ];
 
   const entries = computeTree(E as ParsedEntry[]);
-
-  // stats — mirror parseSession's aggregation
-  const models = new Set<string>();
-  const providers = new Set<string>();
-  let messageCount = 0;
-  let toolCallCount = 0;
-  let thinkingChars = 0;
-  let responseChars = 0;
-  let tokensIn = 0;
-  let tokensOut = 0;
-  let cost = 0;
-  for (const e of E) {
-    if (e.kind === "message" && e.role) messageCount++;
-    if (e.role === "assistant") {
-      if (e.model) models.add(e.model);
-      if (e.provider) providers.add(e.provider);
-      if (e.usage) {
-        tokensIn += e.usage.input + (e.usage.cacheRead ?? 0) + (e.usage.cacheWrite ?? 0);
-        tokensOut += e.usage.output ?? 0;
-        cost += e.usage.cost?.total ?? 0;
-      }
-      if (e.thinking) thinkingChars += e.thinking.length;
-      if (e.text) responseChars += e.text.length;
-    }
-    if (e.role === "toolResult" && e.usage) {
-      tokensIn += e.usage.input + (e.usage.cacheRead ?? 0) + (e.usage.cacheWrite ?? 0);
-      tokensOut += e.usage.output ?? 0;
-      cost += e.usage.cost?.total ?? 0;
-    }
-    if ((e.kind === "compaction" || e.kind === "branch_summary") && e.usage) {
-      tokensIn += e.usage.input + (e.usage.cacheRead ?? 0) + (e.usage.cacheWrite ?? 0);
-      tokensOut += e.usage.output ?? 0;
-      cost += e.usage.cost?.total ?? 0;
-    }
-    if (e.toolCalls?.length) toolCallCount += e.toolCalls.length;
-    if (e.kind === "model_change" && e.modelId) models.add(e.modelId);
-  }
-
+  const stats = computeEntryStats(entries);
   const first = E[0]?.timestamp ?? T0;
   const last = E[E.length - 1]?.timestamp ?? T0;
 
@@ -277,23 +240,23 @@ export function buildDemoSession(): ParsedSession {
     relPath: "demo/sample.jsonl",
     filePath: "demo/sample.jsonl (synthetic)",
     cwd: "~/projects/trail-runner",
-    createdAt: first,
-    updatedAt: last,
-    name: "Add a dark mode toggle to the settings screen",
-    firstPrompt: E[0].text,
-    models: [...models],
-    providers: [...providers],
-    messageCount,
-    assistantCount: E.filter((e) => e.role === "assistant").length,
-    toolCallCount,
-    thinkingBlocks: E.filter((e) => e.thinking).length,
-    thinkingChars,
-    responseChars,
-    tokensIn,
-    tokensOut,
-    cost,
-    hasBranches: entries.some((e) => !e.onMain),
-    signatures: computeFailureSignatures(entries),
+    createdAt: stats.createdAt || first,
+    updatedAt: stats.updatedAt || last,
+    name: stats.name ?? "Add a dark mode toggle to the settings screen",
+    firstPrompt: stats.firstPrompt ?? E[0].text,
+    models: stats.models,
+    providers: stats.providers,
+    messageCount: stats.messageCount,
+    assistantCount: stats.assistantCount,
+    toolCallCount: stats.toolCallCount,
+    thinkingBlocks: stats.thinkingBlocks,
+    thinkingChars: stats.thinkingChars,
+    responseChars: stats.responseChars,
+    tokensIn: stats.tokensIn,
+    tokensOut: stats.tokensOut,
+    cost: stats.cost,
+    hasBranches: stats.hasBranches,
+    signatures: stats.signatures,
     fileSize: 0,
     entries,
   };

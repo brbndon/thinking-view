@@ -7,7 +7,7 @@ import { fmtCost, fmtTokens } from "@/lib/format";
 import { Wordmark } from "@/components/ui";
 import { ScaleMenu } from "@/components/scale-menu";
 import { SessionRow } from "@/components/session-row";
-import { overviewPrompt, projectPrompt, archiveSkillPrompt } from "@/lib/prompts";
+import { overviewPrompt, projectPrompt, archiveSkillPrompt, promptReviewPrompt, distillSynthesisPrompt } from "@/lib/prompts";
 import { copyText } from "@/lib/copy";
 
 interface ListData {
@@ -158,6 +158,12 @@ export default function IndexPage() {
           >
             guide
           </Link>
+          <Link
+            href="/distills"
+            className="font-mono text-[11px] text-faint transition-colors hover:text-inktext"
+          >
+            distills
+          </Link>
           <ScaleMenu />
           {data && (
             <div className="ml-auto hidden items-center gap-4 font-mono text-[11px] text-faint sm:flex">
@@ -288,6 +294,16 @@ export default function IndexPage() {
           label="⧉ copy skill draft"
           title="Distill a cross-session SKILL.md — patterns that recur across your archive"
           getPrompt={() => archiveSkillPrompt(window.location.origin)}
+        />
+        <CopyPromptButton
+          label="⧉ copy prompt review"
+          title="Sample your archive and review your prompts against what the thinking had to guess"
+          getPrompt={() => promptReviewPrompt(window.location.origin)}
+        />
+        <CopyPromptButton
+          label="⧉ copy synthesis prompt"
+          title="Synthesize the saved distillation corpus into per-project playbooks"
+          getPrompt={() => distillSynthesisPrompt(window.location.origin)}
         />
       </div>
 

@@ -9,11 +9,15 @@
  * Real pi semantics for branch_summary (session-manager / agent-session):
  * - parentId and fromId are the *navigation target* (new leaf / fork point),
  *   never the abandoned branch root.
- * - The summary is appended immediately after the abandoned leaf in file order.
- * So hasSummary is true when the entry preceding a summary sits inside the
- * abandoned subtree, or when fromId equals the branch's fork id (common
- * /tree-back-to-fork case). fromId === "root" falls out of the preceding-
- * entry check.
+ * - The summary is appended immediately after the abandoned leaf in file order
+ *   (nothing can be appended between them: pi blocks interaction while the
+ *   summary is generated).
+ * So hasSummary is true exactly when the entry preceding a summary in file
+ * order sits inside the abandoned subtree — including the navigate-to-root
+ * case (fromId "root"), whose summary likewise follows the abandoned leaf.
+ * fromId is deliberately NOT compared against the fork: a later navigation
+ * back to the same fork with a summary closes only the path just abandoned,
+ * not a sibling branch that was earlier starved without a summary.
  */
 import type { ParsedEntry } from "./sessions.ts";
 
@@ -84,13 +88,13 @@ export function computeDivergences(entries: ParsedEntry[]): Divergence[] {
 
     const ids = visited;
     const forkId = root.parentId ?? "";
+    // A summary closes this branch iff the entry immediately before it in file
+    // order is inside the abandoned subtree — real pi always appends the
+    // summary right after the abandoned leaf. fromId is not consulted: it is
+    // the navigation target, and a later summary navigated to the same fork
+    // describes only the path just abandoned, not this (possibly starved)
+    // sibling branch.
     const hasSummary = summaries.some((s) => {
-      // secondary: navigate-to-fork (fromId is the fork / navigation target)
-      if (s.fromId !== undefined) {
-        if (s.fromId === forkId) return true;
-        if (forkId === "" && s.fromId === "root") return true;
-      }
-      // primary: summary is appended right after the abandoned leaf
       const idx = indexById.get(s.id);
       if (idx !== undefined && idx > 0 && ids.has(entries[idx - 1].id)) {
         return true;

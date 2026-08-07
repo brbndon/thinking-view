@@ -398,7 +398,7 @@ export default function SessionPage() {
       <ReasoningOutline entries={visible} />
 
       {/* abandoned paths and saved moments */}
-      <DivergenceMap entries={session.entries} />
+      <DivergenceMap entries={session.entries} onJump={jumpTo} />
       <SaveStatesPanel
         input={saveInput}
         entries={session.entries}

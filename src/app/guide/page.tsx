@@ -317,10 +317,10 @@ export default function GuidePage() {
             above the transcript. Each card is one abandoned branch: where it
             forked, how big it was, the tools it used, and whether pi cleanly{" "}
             <em>eliminated</em> it (a branch summary closed it) or silently{" "}
-            <em>starved</em> it (never resolved). Click a card to jump to that
-            branch — the view switches to{" "}
-            <span className="text-inktext">all entries</span> so the indented
-            path is visible.
+            <em>starved</em> it (never resolved). The{" "}
+            <span className="text-inktext">fork ↷</span> button on a card
+            jumps to the moment the path left the main branch (always visible
+            in the main view).
           </p>
         </Section>
 

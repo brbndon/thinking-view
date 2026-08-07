@@ -1,6 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { sessionPrompt, overviewPrompt, projectPrompt, archiveSkillPrompt, saveStatePrompt } from "./prompts.ts";
+import {
+  sessionPrompt,
+  overviewPrompt,
+  projectPrompt,
+  archiveSkillPrompt,
+  promptReviewPrompt,
+  distillSynthesisPrompt,
+  duelAdjudicationPrompt,
+  saveStatePrompt,
+} from "./prompts.ts";
 
 const base = {
   origin: "http://127.0.0.1:3000",
@@ -11,10 +20,11 @@ const base = {
   createdAt: "2025-01-01T10:00:00Z",
 };
 
-test("sessionPrompt: every variant points the agent at the local API", () => {
-  for (const v of ["explain", "intent", "resume", "postmortem", "skill"] as const) {
+test("sessionPrompt: every variant points the agent at the local API and the digest", () => {
+  for (const v of ["explain", "intent", "resume", "postmortem", "skill", "wins", "review", "duel", "security", "notes"] as const) {
     const p = sessionPrompt(base, v);
     assert.match(p, /http:\/\/127\.0\.0\.1:3000\/api\/sessions\/abc_123/);
+    assert.match(p, /http:\/\/127\.0\.0\.1:3000\/api\/distill\/abc_123/);
     assert.match(p, /read-only/);
     assert.match(p, /Fix the login bug/);
     assert.match(p, /\/work\/app/);
@@ -122,6 +132,110 @@ test("overviewPrompt: points at the archive endpoint, read-only, grounded", () =
   assert.match(p, /failureSignatures/);
   assert.match(p, /PATTERNS/);
   assert.match(p, /failedCalls/);
+});
+
+test("sessionPrompt: win distillation asks for the moves that carried the session", () => {
+  const p = sessionPrompt(base, "wins");
+  assert.match(p, /nothing worth distilling/);
+  assert.match(p, /VERDICT/);
+  assert.match(p, /MOVES/);
+  assert.match(p, /THE MOVE/);
+  assert.match(p, /EVIDENCE/);
+  assert.match(p, /WHY IT WORKED/);
+  assert.match(p, /WHEN TO REUSE/);
+  assert.match(p, /COSTS/);
+  assert.match(p, /KEEP/);
+  assert.match(p, /At most six/);
+  assert.match(p, /deterministic signals/);
+  assert.notEqual(p, sessionPrompt(base, "postmortem"));
+});
+
+test("sessionPrompt: prompt review scores the user's prompts against the thinking", () => {
+  const p = sessionPrompt(base, "review");
+  assert.match(p, /USER's prompts/);
+  assert.match(p, /fenced block/);
+  assert.match(p, /INTENT/);
+  assert.match(p, /CLARITY/);
+  assert.match(p, /GUESSES/);
+  assert.match(p, /REWORK/);
+  assert.match(p, /REWRITE/);
+  assert.match(p, /PATTERNS/);
+  assert.match(p, /TOP 3/);
+  assert.match(p, /had to guess or assume/);
+  assert.match(p, /Never invent better outcomes/);
+  assert.notEqual(p, sessionPrompt(base, "wins"));
+});
+
+test("sessionPrompt: duel verdict asks for a compact comparable verdict", () => {
+  const p = sessionPrompt(base, "duel");
+  assert.match(p, /under 250 words/);
+  assert.match(p, /VERDICT/);
+  assert.match(p, /SIGNALS/);
+  assert.match(p, /MOVES/);
+  assert.match(p, /DOUBTS/);
+  assert.match(p, /checked against the session/);
+  assert.match(p, /edited-then-verified/);
+  assert.notEqual(p, sessionPrompt(base, "wins"));
+});
+
+test("duelAdjudicationPrompt: embeds both verdicts and points at the digest", () => {
+  const p = duelAdjudicationPrompt({
+    origin: "http://127.0.0.1:3000",
+    sessionId: "abc_123",
+    verdictA: "VERDICT — good\nMOVES — e2",
+    verdictB: "VERDICT — mixed\nMOVES — e4",
+  });
+  assert.match(p, /http:\/\/127\.0\.0\.1:3000\/api\/distill\/abc_123/);
+  assert.match(p, /Reviewer A's verdict/);
+  assert.match(p, /Reviewer B's verdict/);
+  assert.match(p, /VERDICT — good/);
+  assert.match(p, /VERDICT — mixed/);
+  assert.match(p, /DISAGREEMENTS/);
+  assert.match(p, /EVIDENCE/);
+  assert.match(p, /MERGED VERDICT/);
+  assert.match(p, /UNRESOLVED/);
+  assert.match(p, /strictly read-only/);
+});
+
+test("duelAdjudicationPrompt: a verdict containing a code fence cannot break the document", () => {
+  const p = duelAdjudicationPrompt({
+    origin: "o",
+    sessionId: "s",
+    verdictA: "```",
+    verdictB: "x",
+  });
+  assert.ok(!p.includes("``````"), "fence grows so content cannot close it");
+  assert.ok(p.indexOf("````") > -1, "four-backtick fence used");
+});
+
+test("distillSynthesisPrompt: synthesizes the corpus into playbooks", () => {
+  const p = distillSynthesisPrompt("http://127.0.0.1:3000");
+  assert.match(p, /http:\/\/127\.0\.0\.1:3000\/api\/distills\b/);
+  assert.match(p, /\/api\/distills\/<id>/);
+  assert.match(p, /\/api\/sessions\b/);
+  assert.match(p, /CORPUS/);
+  assert.match(p, /PER PROJECT/);
+  assert.match(p, /AGREEMENT/);
+  assert.match(p, /SKILLS/);
+  assert.match(p, /GAPS/);
+  assert.match(p, /which you will not do/);
+  assert.match(p, /too small to conclude/);
+  assert.notEqual(p, overviewPrompt("http://127.0.0.1:3000"));
+});
+
+test("promptReviewPrompt: samples the archive and reviews prompt style", () => {
+  const p = promptReviewPrompt("http://127.0.0.1:3000");
+  assert.match(p, /http:\/\/127\.0\.0\.1:3000\/api\/sessions\b/);
+  assert.match(p, /\/api\/distill\/<id>/);
+  assert.match(p, /at most eight sessions/);
+  assert.match(p, /two of the most recent/);
+  assert.match(p, /SAMPLE/);
+  assert.match(p, /PER PROJECT/);
+  assert.match(p, /PATTERNS/);
+  assert.match(p, /TOP 3/);
+  assert.match(p, /GUESSING/);
+  assert.match(p, /read-only/);
+  assert.notEqual(p, overviewPrompt("http://127.0.0.1:3000"));
 });
 
 test("projectPrompt: scopes an agent to one project directory", () => {

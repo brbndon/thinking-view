@@ -13,6 +13,9 @@ import { encodeSessionId } from "@/lib/ids";
 const VARIANT_ORDER: SessionPromptVariant[] = [
   "intent",
   "postmortem",
+  "wins",
+  "review",
+  "duel",
   "skill",
   "explain",
   "resume",

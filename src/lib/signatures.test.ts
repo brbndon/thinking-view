@@ -53,8 +53,9 @@ test("signatures: flags error tool results and failed bash executions", () => {
   ]);
 });
 
-test("signatures: full bash triple counts as one run (no double-count)", () => {
-  // One bash run in the documented format = toolCall + toolResult + bashExecution
+test("signatures: bash pairing counts a same-command run once (no double-count)", () => {
+  // A bashExecution for a command plus that command's toolCall/toolResult
+  // pair counts once — the bashExecution is the authoritative outcome.
   const ok = computeFailureSignatures([
     entry({
       role: "assistant",
@@ -92,6 +93,41 @@ test("signatures: full bash triple counts as one run (no double-count)", () => {
   assert.deepEqual(failed.failedTools, [["bash", 1]]);
   assert.equal(failed.errorOutputs, 1, "error marker counted once");
   assert.equal(failed.redoLoops, 0);
+});
+
+test("signatures: mixed session — a bashExecution twin suppresses only its own command", () => {
+  // An interactive `!`/`!!` run (bashExecution) and a model bash tool call
+  // with a DIFFERENT command coexist. Only the same-command pair is
+  // suppressed; the tool-call-only run still counts its failure.
+  const sig = computeFailureSignatures([
+    entry({ role: "bashExecution", command: "echo hi", exitCode: 0, output: "hi" }),
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "c1", name: "bash", arguments: { command: "npm run build" } }],
+    }),
+    entry({
+      role: "toolResult",
+      toolCallId: "c1",
+      toolName: "bash",
+      isError: true,
+      text: "ERROR: build failed",
+    }),
+    // the twin itself: same command as the bashExecution → not double-counted
+    entry({
+      role: "assistant",
+      toolCalls: [{ id: "c2", name: "bash", arguments: { command: "echo hi" } }],
+    }),
+    entry({
+      role: "toolResult",
+      toolCallId: "c2",
+      toolName: "bash",
+      isError: true,
+      text: "ERROR: ignored — the bashExecution is authoritative for echo hi",
+    }),
+  ]);
+  assert.equal(sig.failedCalls, 1, "tool-call-only bash failure counts; the twin does not");
+  assert.equal(sig.errorOutputs, 1, "only the tool-call-only run's error marker counts");
+  assert.equal(sig.redoLoops, 0, "one run of each command is not a redo");
 });
 
 test("signatures: error markers are heuristic; mixed '0 errors' still flags real errors", () => {
@@ -162,6 +198,22 @@ test("signatures: three identical calls count as two redo loops", () => {
   ]);
   assert.equal(sig.redoLoops, 2);
   assert.deepEqual(sig.redoTools, [["bash", 2]]);
+});
+
+test("signatures: pathFromArgs accepts dotfiles but never bare . / .. / flags", () => {
+  const run = (path: string) =>
+    computeFailureSignatures([
+      entry({ role: "assistant", toolCalls: [{ id: "a", name: "edit_file", arguments: { path } }] }),
+      entry({ role: "assistant", toolCalls: [{ id: "b", name: "edit_file", arguments: { path } }] }),
+      entry({ role: "assistant", toolCalls: [{ id: "c", name: "edit_file", arguments: { path } }] }),
+    ]).churnFiles;
+  assert.deepEqual(run(".gitignore"), [[".gitignore", 3]], "bare dotfile counts");
+  assert.deepEqual(run("..tool-versions"), [["..tool-versions", 3]], "double-dot filename counts");
+  assert.deepEqual(run("."), [], "bare . is not a file");
+  assert.deepEqual(run(".."), [], "bare .. is not a file");
+  assert.deepEqual(run("..."), [], "bare ... is not a file");
+  assert.deepEqual(run("-flag"), [], "flag-like value is not a file");
+  assert.deepEqual(run(".github/workflows/ci.yml"), [[".github/workflows/ci.yml", 3]], "slashed dotfile path counts");
 });
 
 test("signatures: flags file churn at three or more touches", () => {

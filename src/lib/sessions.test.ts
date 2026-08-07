@@ -13,6 +13,9 @@ import { join } from "node:path";
 
 // Must be set before the module is imported: SESSION_DIR is read at load time.
 process.env.PI_SESSIONS_DIR = mkdtempSync(join(tmpdir(), "thinking-view-test-"));
+// Fast watcher poll so the watcher tests don't wait on the production 1500ms
+// cadence (createSessionWatcher reads this at call time).
+process.env.PI_WATCH_POLL_MS = "50";
 const DIR = process.env.PI_SESSIONS_DIR;
 const REL = "sub/session.jsonl";
 const FILE = join(DIR, REL);
@@ -227,21 +230,21 @@ test("watcher: snapshot, append, split-line, truncation reset, recreate reset, c
 
   // plain append -> delta
   appendFileSync(wfile, entry({ type: "message", id: "w0000002", parentId: "w0000001", timestamp: "2026-01-01T00:00:02.000Z", message: { role: "user", content: "two" } }) + "\n");
-  await sleep(2600);
+  await sleep(250);
   assert.ok(events.some((e) => !e.reset && e.ids.includes("w0000002")), "append delivered as delta");
 
   // split-line write -> reassembled, delivered exactly once
   const line3 = entry({ type: "message", id: "w0000003", parentId: "w0000002", timestamp: "2026-01-01T00:00:03.000Z", message: { role: "user", content: "three three three" } });
   appendFileSync(wfile, line3.slice(0, 30));
-  await sleep(2300);
+  await sleep(200);
   appendFileSync(wfile, line3.slice(30) + "\n");
-  await sleep(2600);
+  await sleep(250);
   const deltas3 = events.filter((e) => e.ids.includes("w0000003")).length;
   assert.equal(deltas3, 1, "split line delivered exactly once");
 
   // truncation + rewrite (shorter) -> authoritative reset, no stale entries
   writeFileSync(wfile, hdr() + "\n" + entry({ type: "message", id: "w9000001", parentId: null, timestamp: "2026-01-01T00:00:09.000Z", message: { role: "user", content: "fresh" } }) + "\n");
-  await sleep(2600);
+  await sleep(250);
   const trunc = events.filter((e) => e.ids.includes("w9000001"));
   assert.equal(trunc.length, 1, "truncation re-read delivered");
   assert.equal(trunc[0]?.reset, true, "truncation must be a reset (snapshot)");
@@ -249,7 +252,7 @@ test("watcher: snapshot, append, split-line, truncation reset, recreate reset, c
 
   // in-place rewrite that GROWS the file (same inode, content replaced) -> reset
   writeFileSync(wfile, hdr() + "\n" + entry({ type: "message", id: "w8500001", parentId: null, timestamp: "2026-01-01T00:00:11.000Z", message: { role: "user", content: "X".repeat(3000) } }) + "\n");
-  await sleep(2600);
+  await sleep(250);
   const grow = events.filter((e) => e.ids.includes("w8500001"));
   assert.equal(grow.length, 1, "in-place rewrite delivered");
   assert.equal(grow[0]?.reset, true, "in-place rewrite must be a reset (snapshot)");
@@ -257,14 +260,14 @@ test("watcher: snapshot, append, split-line, truncation reset, recreate reset, c
 
   // unlink + recreate with a LARGER file -> authoritative reset, no head-skip
   rmSync(wfile);
-  await sleep(2300);
+  await sleep(200);
   writeFileSync(
     wfile,
     hdr() + "\n" +
       entry({ type: "message", id: "w8000001", parentId: null, timestamp: "2026-01-01T00:00:12.000Z", message: { role: "user", content: "Y".repeat(3000) } }) + "\n" +
       entry({ type: "message", id: "w8000002", parentId: "w8000001", timestamp: "2026-01-01T00:00:13.000Z", message: { role: "user", content: "tail" } }) + "\n",
   );
-  await sleep(2600);
+  await sleep(250);
   const rec = events.filter((e) => e.ids.includes("w8000001"));
   assert.equal(rec.length, 1, "recreated file re-read from the top");
   assert.equal(rec[0]?.reset, true, "recreation must be a reset (snapshot)");
@@ -272,14 +275,14 @@ test("watcher: snapshot, append, split-line, truncation reset, recreate reset, c
 
   // no events while the file is untouched
   const idle = events.length;
-  await sleep(3500);
+  await sleep(400);
   assert.equal(events.length, idle, "no events while unchanged");
 
   // cleanup stops events
   stop();
   const afterStop = events.length;
   appendFileSync(wfile, entry({ type: "message", id: "w7000001", parentId: "w8000002", timestamp: "2026-01-01T00:00:14.000Z", message: { role: "user", content: "ignored" } }) + "\n");
-  await sleep(2600);
+  await sleep(250);
   assert.equal(events.length, afterStop, "no events after cleanup");
 });
 

@@ -62,6 +62,11 @@ export function Timeline({
             <button
               onClick={() => onToggleBookmark(e.id)}
               aria-pressed={bookmarked?.has(e.id) ?? false}
+              aria-label={
+                bookmarked?.has(e.id)
+                  ? "Remove this save-state"
+                  : "Save this moment as a save-state"
+              }
               title={
                 bookmarked?.has(e.id)
                   ? "Remove this save-state"

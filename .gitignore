@@ -36,6 +36,9 @@ yarn-error.log*
 # generated sample data (npm run sample)
 /samples
 
+# agent delegation scratch (transcripts, artifacts)
+/.pi-subagents
+
 # vercel
 .vercel
 

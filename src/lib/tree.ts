@@ -24,34 +24,51 @@ export function computeTree<T extends TreeEntry>(entries: T[]): T[] {
   const byId = new Map(entries.map((e) => [e.id, e]));
   const depthMemo = new Map<string, number>();
 
-  const depthOf = (id: string, visiting: Set<string>): number => {
-    const cached = depthMemo.get(id);
+  // Iterative memoized walk (no recursion: a pathological linear chain must
+  // not blow the call stack). Depth of an id = base + number of ancestors
+  // until a memoized / root / missing-parent / cycle node is reached.
+  const depthOf = (startId: string): number => {
+    const cached = depthMemo.get(startId);
     if (cached !== undefined) return cached;
-    // corrupt cycle: treat like the old walk's depth > CAP break
-    if (visiting.has(id)) {
-      depthMemo.set(id, DEPTH_CAP + 1);
-      return DEPTH_CAP + 1;
+    const path: string[] = [];
+    const onPath = new Set<string>();
+    let id = startId;
+    let base: number;
+    let terminalInPath: boolean;
+    for (;;) {
+      const cachedDepth = depthMemo.get(id);
+      if (cachedDepth !== undefined) {
+        base = cachedDepth;
+        terminalInPath = false; // `id` resolved from memo; not in `path`
+        break;
+      }
+      if (onPath.has(id)) {
+        // corrupt cycle: treat like the old walk's depth > CAP break
+        base = DEPTH_CAP + 1;
+        terminalInPath = false; // `id` was already pushed onto `path`
+        break;
+      }
+      onPath.add(id);
+      path.push(id);
+      const e = byId.get(id);
+      if (!e || !e.parentId || !byId.get(e.parentId)) {
+        // root, or missing parent (orphan / SSE fragment)
+        base = 0;
+        terminalInPath = true;
+        break;
+      }
+      id = e.parentId;
     }
-    const e = byId.get(id);
-    if (!e || !e.parentId) {
-      depthMemo.set(id, 0);
-      return 0;
+    let d = terminalInPath ? base : base + 1;
+    for (let i = path.length - 1; i >= 0; i--) {
+      depthMemo.set(path[i], d);
+      d += 1;
     }
-    const parent = byId.get(e.parentId);
-    if (!parent) {
-      depthMemo.set(id, 0);
-      return 0;
-    }
-    visiting.add(id);
-    const d = depthOf(e.parentId, visiting) + 1;
-    visiting.delete(id);
-    // cycles surface as depth > DEPTH_CAP (matches prior walk's break point)
-    depthMemo.set(id, d);
-    return d;
+    return depthMemo.get(startId) ?? 0;
   };
 
   for (const e of entries) {
-    e.depth = depthOf(e.id, new Set());
+    e.depth = depthOf(e.id);
   }
 
   const onMain = new Set<string>();

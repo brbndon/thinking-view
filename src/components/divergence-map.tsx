@@ -6,24 +6,37 @@ import { computeDivergences } from "@/lib/divergence";
 import { entryAnchorId } from "@/lib/filter";
 import { Hint } from "./ui";
 
-function jumpTo(entryId: string) {
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  document.getElementById(entryAnchorId(entryId))?.scrollIntoView({
-    behavior: reduce ? "auto" : "smooth",
-    block: "start",
-  });
-}
-
 /**
  * Collapsible map of every abandoned branch in the session: where it
  * forked, how big it was, and whether it was cleanly eliminated
- * (summarized) or silently starved (never resolved). Clicking "fork"
- * jumps to the moment the assistant left the main path.
+ * (summarized) or silently starved (never resolved). The "fork ↷" button
+ * jumps to the moment the assistant left the main path — `onJump` is
+ * provided by the page so off-main targets (a branch forked at the very
+ * start, where forkId is "") flip to the all-entries view instead of
+ * silently no-opping.
  */
-export function DivergenceMap({ entries }: { entries: ParsedEntry[] }) {
+export function DivergenceMap({
+  entries,
+  onJump,
+}: {
+  entries: ParsedEntry[];
+  onJump?: (entryId: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const divs = useMemo(() => computeDivergences(entries), [entries]);
   if (!divs.length) return null;
+
+  const jump = (d: { forkId: string; rootId: string }) => {
+    const target = d.forkId || d.rootId;
+    if (onJump) onJump(target);
+    else {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      document.getElementById(entryAnchorId(target))?.scrollIntoView({
+        behavior: reduce ? "auto" : "smooth",
+        block: "start",
+      });
+    }
+  };
 
   return (
     <div className="mb-6 rounded-lg border border-hairline bg-panel/50">
@@ -74,7 +87,7 @@ export function DivergenceMap({ entries }: { entries: ParsedEntry[] }) {
                 {(d.chars / 1000).toFixed(1)}k
               </span>
               <button
-                onClick={() => jumpTo(d.forkId || d.rootId)}
+                onClick={() => jump(d)}
                 title="Jump to the moment this path forked off"
                 className="shrink-0 rounded border border-hairline bg-panel px-1.5 py-0.5 font-mono text-[10px] text-faint transition-colors hover:text-mute"
               >

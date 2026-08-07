@@ -14,7 +14,10 @@ export type SessionPromptVariant =
   | "security"
   | "notes"
   | "postmortem"
-  | "skill";
+  | "skill"
+  | "wins"
+  | "review"
+  | "duel";
 
 export interface SessionPromptInput {
   /** e.g. "http://127.0.0.1:3000" — use window.location.origin at runtime */
@@ -87,6 +90,53 @@ export const SESSION_PROMPT_VARIANTS: Record<
       "- Keep the file lean: no filler, no generic advice the agent would follow anyway, at most 8 rules and safeguards combined.",
     ].join("\n"),
   },
+  wins: {
+    label: "Win distillation",
+    desc: "the reasoning moves that carried a good session, distilled",
+    body: [
+      "Distill what the model's thinking did WELL in this session, so the next session can repeat it.",
+      "Fetch the digest first (step 2 above) — it pairs each user prompt with the thinking and its outcome, and reports deterministic per-turn flags. Fetch the full transcript only to follow up on a truncated field or an abandoned branch.",
+      "1. VERDICT — was this session good, mixed, or poor? One or two sentences, grounded in the digest's deterministic signals (per-turn flags: first-try success, recoveries, redos, failed calls; verification moves; error counts). If the session was poor, say in one paragraph why there is nothing worth distilling, then STOP.",
+      "2. MOVES — the reasoning moves that carried the session (or the strongest moments of a mixed session). At most six, each as a short block:",
+      "   - THE MOVE — what the model decided or did: a question it asked itself, information it gathered before acting, an alternative it considered and rejected and why, a mid-course correction, a verification step.",
+      "   - EVIDENCE — entry ids plus a short exact quote from the reasoning, the tool call, or the output that shows the move happening.",
+      "   - WHY IT WORKED — the mechanism, in one sentence.",
+      "   - WHEN TO REUSE — the observable condition that should trigger the same move next time.",
+      "3. COSTS — what even this good session paid: redos, failed calls, dead ends, tokens, time. Name the single cheapest improvement.",
+      "4. KEEP — one line each: which moves are general enough to become a skill or a prompt habit, and which were one-offs.",
+      "Ground every claim in the transcript; cite entry ids; quote the reasoning exactly. Never smooth over a failure or inflate a win.",
+    ].join("\n"),
+  },
+  review: {
+    label: "Prompt review",
+    desc: "score and rewrite the user's prompts against the thinking",
+    body: [
+      "Review the USER's prompts in this session — the quality of the requests, not the assistant's work. The digest lists every user prompt in turn order with the thinking each one produced.",
+      "Fetch the digest first (step 2 above). Fetch the full transcript only when a prompt or a quoted thinking passage is truncated there.",
+      "For each user prompt (quote it exactly, in a fenced block):",
+      "1. INTENT — what the user wanted, restated in one line.",
+      "2. CLARITY — score 1–5 with a one-line reason (ambiguity, missing context, scope, contradictions).",
+      "3. GUESSES — what the assistant's thinking had to guess or assume about the request. Quote the reasoning that shows the guess. If nothing had to be guessed, say so.",
+      "4. REWORK — evidence the prompt cost rework: the assistant asked for clarification, took a wrong direction, or re-did work traceable to the request (cite entry ids).",
+      "5. REWRITE — a concrete rewritten prompt that removes the guesswork and keeps the user's intent, in a fenced block.",
+      "Then:",
+      "PATTERNS — the user's prompt-writing style across the session: what made the good turns good and the bad turns bad, ranked by impact.",
+      "TOP 3 — the three changes to prompt style with the biggest expected impact, each tied to a cited turn above.",
+      "Be respectful and specific: praise what worked, and only criticize what the transcript proves cost something. Never invent better outcomes for hypothetical prompts.",
+    ].join("\n"),
+  },
+  duel: {
+    label: "Duel verdict",
+    desc: "a compact verdict for comparing two reviewers on this session",
+    body: [
+      "Produce a COMPACT verdict for comparing reviewers against each other. Keep it under 250 words, four labeled parts, no prose sections:",
+      "1. VERDICT — good, mixed, or poor, in one line.",
+      "2. SIGNALS — the 2–4 deterministic digest flags that matter most (first-try success, recoveries, redos, verification moves, edited-then-verified, failed calls), one line.",
+      "3. MOVES — the key moves you would defend, at most three, each on one line with its entry id.",
+      "4. DOUBTS — what you could not determine, in one or two lines.",
+      "Quote entry ids exactly — they are checked against the session afterwards.",
+    ].join("\n"),
+  },
   explain: {
     label: "Explain like I'm new",
     desc: "plain-language recap for someone unfamiliar with AI assistants",
@@ -156,8 +206,9 @@ function preamble(input: SessionPromptInput): string {
     "",
     "Read the data yourself from a local read-only website (Thinking View) — do not ask me to paste a transcript:",
     `1. Fetch the full transcript: ${input.origin}/api/sessions/${input.sessionId}  (JSON, one request)`,
-    "2. If that URL does not respond, tell me to start the Thinking View app and retry.",
-    "3. The API is strictly read-only — you can inspect freely, but nothing on it can be changed.",
+    `2. Optional — fetch the compact digest instead: ${input.origin}/api/distill/${input.sessionId}  (JSON: the main branch grouped into turns — each user prompt paired with the thinking, the answer, the tool calls and their outcomes, per-turn flags, failure signatures, divergences). Prefer it when the transcript is large; the digest flags every capped field.`,
+    "3. If neither URL responds, tell me to start the Thinking View app and retry.",
+    "4. The API is strictly read-only — you can inspect freely, but nothing on it can be changed.",
     "",
     `Session: ${input.title}`,
     `Working directory: ${input.cwd}`,
@@ -269,6 +320,91 @@ export type SaveStateMode = "next" | "continue";
 
 export interface SaveStateInput extends SessionPromptInput {
   entryId: string;
+}
+
+/** Archive-level prompt review: samples sessions per project and reviews
+ *  the user's prompt-writing against the outcomes the thinking paid for. */
+export function promptReviewPrompt(origin: string): string {
+  return [
+    "You are reviewing the prompts of a person who uses pi, a local AI coding assistant, by sampling their session archive, served by a local read-only website (Thinking View).",
+    "",
+    `Read the index yourself: ${origin}/api/sessions  (JSON — one object with sessions, models, dirs, totals, and failureSignatures).`,
+    "Pick up to two of the most recent sessions per project directory, at most eight sessions total. Skip agent-only and subagent runs — their digests have turns without user prompts.",
+    `Fetch each sampled session's digest: ${origin}/api/distill/<id>  (JSON — per-turn user prompts, thinking, answers, tool calls and outcomes, per-turn flags, signatures; main branch). Fetch the full transcript only to follow up on a truncated field.`,
+    "The API is strictly read-only.",
+    "",
+    "Review the user's prompts across the sample and report:",
+    "1. SAMPLE — which sessions you reviewed and why (recent, per project).",
+    "2. PER PROJECT — for each project with 2+ sampled sessions: what the prompts there do well and where they cost the assistant (cite session titles and entry ids).",
+    "3. PATTERNS — the user's prompt-writing style overall: strengths and weaknesses, ranked by impact.",
+    "4. TOP 3 — the three changes to prompt style with the biggest expected impact, each with a rewritten example grounded in a real prompt from the sample.",
+    "5. GUESSING — the most expensive guess the assistant had to make across the sample, quoted with its session.",
+    "Ground every claim in the data; quote prompts exactly. If a sampled session is ambiguous, say so.",
+  ].join("\n");
+}
+
+/** Choose a code fence the content cannot close early (same trick as the
+ *  Markdown exporter): if the content contains a ``` run, the fence grows. */
+function fenceFor(content: string): string {
+  let fence = "```";
+  while (content.includes(fence)) fence += "`";
+  return fence;
+}
+
+/** Third-reviewer prompt: two models reviewed the same session; this agent
+ *  fetches the digest and decides who is right, claim by claim. */
+export function duelAdjudicationPrompt(input: {
+  origin: string;
+  sessionId: string;
+  verdictA: string;
+  verdictB: string;
+}): string {
+  const fa = fenceFor(input.verdictA);
+  const fb = fenceFor(input.verdictB);
+  return [
+    "You are the third reviewer in a duel: two models reviewed the same pi session independently. You decide who is right, claim by claim.",
+    "",
+    `Fetch the session digest: ${input.origin}/api/distill/${input.sessionId}  (JSON — per-turn prompts, thinking, answers, tool calls and outcomes, flags). Fetch the full transcript (${input.origin}/api/sessions/${input.sessionId}) only when the digest does not settle a claim.`,
+    "The API is strictly read-only.",
+    "",
+    `Reviewer A's verdict:`,
+    fa,
+    input.verdictA,
+    fa,
+    "",
+    `Reviewer B's verdict:`,
+    fb,
+    input.verdictB,
+    fb,
+    "",
+    "Report:",
+    "1. DISAGREEMENTS — every claim where A and B differ, quoted briefly.",
+    "2. EVIDENCE — for each disagreement, which reviewer's claim the digest supports, with entry ids.",
+    "3. MERGED VERDICT — the final verdict: good, mixed, or poor, in one line, with the 2–4 deterministic signals that matter most.",
+    "4. UNRESOLVED — what the digest cannot decide.",
+    "Ground every claim in the digest; never split the difference without evidence.",
+  ].join("\n");
+}
+
+/** Archive-level synthesis: merges the saved distillation corpus into
+ *  per-project playbooks and gap analysis. */
+export function distillSynthesisPrompt(origin: string): string {
+  return [
+    "You are synthesizing the distillation corpus of a person who uses pi, a local AI coding assistant, served by a local read-only website (Thinking View).",
+    "",
+    `Read the corpus: ${origin}/api/distills  (JSON — saved distillation reports with session ids, variants, reviewer models, and citation summaries).`,
+    `Read individual reports: ${origin}/api/distills/<id>  (JSON — the full report plus a citation check that validates every cited entry id against the source session).`,
+    `Cross-reference the session index: ${origin}/api/sessions  (JSON — cwd, models, totals).`,
+    "The API is read-only except for saving and deleting distillations, which you will not do.",
+    "",
+    "Synthesize per-project playbooks from the corpus:",
+    "1. CORPUS — how many reports exist, per project and per variant; which sessions are distilled and which are not (compare against the session index).",
+    "2. PER PROJECT — for each project with 2+ reports: the reasoning moves that consistently worked (cited across reports), the failures that recur, and the user's prompt patterns. Cite report ids and entry ids.",
+    "3. AGREEMENT — which claims repeat across independent reports (strong signal) and which contradict each other (flag both, name the reports).",
+    "4. SKILLS — the strongest cross-project patterns, phrased as ready-to-save skill candidates (name + trigger only, one line each).",
+    "5. GAPS — the sessions that would benefit most from a distillation (large, recently updated, not yet distilled) and projects with no reports yet.",
+    "Ground every claim in the corpus; say plainly when the corpus is too small to conclude anything.",
+  ].join("\n");
 }
 
 /** Prompt for a saved moment (a bookmark on an entry): resume the work from

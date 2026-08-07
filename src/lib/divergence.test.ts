@@ -79,29 +79,55 @@ test("divergences: starved branch (no summary) stays hasSummary false", () => {
   assert.equal(divs[0].firstThinking, "Alternative idea");
 });
 
-test("divergences: fromId === forkId alone marks eliminated (navigate-to-fork)", () => {
-  // summary not adjacent to leaf (e.g. other markers intervened) but fromId is the fork
+test("divergences: a later summary to the same fork does NOT close a starved sibling", () => {
+  // starve c→d (plain /tree back, no summary), write e→f on main, then
+  // navigate to the fork again WITH a summary that closes e→f. The summary's
+  // fromId equals c's fork, but it describes only the path just abandoned —
+  // c was never summarized and must stay starved.
   const entries = computeTree([
     entry({ id: "a", kind: "message", role: "user", text: "hi" }),
-    entry({ id: "b", parentId: "a", kind: "message", role: "assistant", text: "ok" }),
-    entry({ id: "x1", parentId: "b", kind: "message", role: "assistant", text: "detour" }),
-    entry({ id: "x2", parentId: "x1", kind: "message", role: "assistant", text: "more" }),
-    // marker between leaf and summary — preceding-entry check misses
-    entry({ id: "m", parentId: "b", kind: "model_change", modelId: "m" }),
+    entry({ id: "b", parentId: "a", kind: "message", role: "assistant", text: "fork" }),
+    entry({ id: "c", parentId: "b", kind: "message", role: "assistant", text: "starved1" }),
+    entry({ id: "d", parentId: "c", kind: "message", role: "assistant", text: "starved2" }),
+    entry({ id: "e", parentId: "b", kind: "message", role: "assistant", text: "new1" }),
+    entry({ id: "f", parentId: "e", kind: "message", role: "assistant", text: "new2" }),
+    // summary immediately follows f (the abandoned leaf of the e→f path)
     entry({
       id: "s",
       parentId: "b",
       kind: "branch_summary",
       fromId: "b",
-      summary: "closed via fork id",
+      summary: "closed e->f",
     }),
-    entry({ id: "c", parentId: "s", kind: "message", role: "assistant", text: "continue" }),
+    entry({ id: "g", parentId: "s", kind: "message", role: "assistant", text: "leaf" }),
+  ]);
+  const divs = computeDivergences(entries);
+  const byRoot = new Map(divs.map((d) => [d.rootId, d]));
+  assert.equal(byRoot.get("c")?.hasSummary, false, "starved sibling stays starved");
+  assert.equal(byRoot.get("e")?.hasSummary, true, "the just-abandoned path is eliminated");
+});
+
+test("divergences: navigate-to-root summary (fromId root) closes the abandoned path", () => {
+  // user resets the leaf to root with a summary; the summary is appended
+  // right after the current leaf, which is inside the abandoned subtree
+  const entries = computeTree([
+    entry({ id: "a", kind: "message", role: "user", text: "hi" }),
+    entry({ id: "b", parentId: "a", kind: "message", role: "assistant", text: "work" }),
+    entry({ id: "c", parentId: "b", kind: "message", role: "assistant", text: "more" }),
+    entry({
+      id: "s",
+      parentId: null,
+      kind: "branch_summary",
+      fromId: "root",
+      summary: "started over",
+    }),
+    entry({ id: "d", parentId: "s", kind: "message", role: "assistant", text: "fresh start" }),
   ]);
   const divs = computeDivergences(entries);
   assert.equal(divs.length, 1);
-  assert.equal(divs[0].rootId, "x1");
-  assert.equal(divs[0].forkId, "b");
-  assert.equal(divs[0].hasSummary, true);
+  assert.equal(divs[0].rootId, "a");
+  assert.equal(divs[0].forkId, "");
+  assert.equal(divs[0].hasSummary, true, "root navigation is closed by its summary");
 });
 
 test("divergences: summary parented inside the branch alone is NOT enough (not real pi)", () => {

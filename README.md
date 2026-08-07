@@ -66,6 +66,15 @@ npm run dev
   saved moment can continue the work from that exact point via a frozen
   transcript, or duel it: an agent proposes the move the assistant should
   have made, with the future hidden.
+- **Distillation corpus** (`/distills`) — paste the reports your
+  third-party agents produce into a local corpus (the app's only write
+  surface — session files are never touched). Every saved report is
+  **citation-checked**: each cited entry id is validated against the real
+  session, unknown id-shaped tokens are flagged, and every verified id is a
+  deep link straight to that reasoning block. A **duel** view compares two
+  reviewers on the same session (verified-citation diff plus a third-agent
+  adjudication prompt), and a **synthesis prompt** merges the whole corpus
+  into per-project playbooks.
 - **Thinking truncation** — reasoning blocks longer than 6,000 characters
   render only their start with a "show full reasoning" button; the "full
   reasoning" toggle uncaps every block at once.
@@ -86,11 +95,16 @@ npm run dev
   generates a ready-made prompt for a new agent session: the agent reads the
   transcript from the local JSON API and either determines intent, runs a
   performance post-mortem (why the assistant did well or poorly, with every
-  claim evidence-cited), distills a ready-to-save SKILL.md draft, explains
-  it in plain language, produces a resume brief, runs a security review, or
-  writes release notes. The home page has a matching "archive prompt" for the
-  whole store, an "archive skill draft" that distills a cross-session
-  SKILL.md from patterns that recur across sessions, and per-project prompts
+  claim evidence-cited), distills a **win distillation** (the reasoning
+  moves that carried a good session, so the next one can repeat them),
+  reviews the **user's prompts** (clarity, what the thinking had to guess,
+  and a rewrite for each prompt), distills a ready-to-save SKILL.md draft,
+  explains it in plain language, produces a resume brief, runs a security
+  review, or writes release notes. The home page has a matching "archive
+  prompt" for the whole store, an "archive skill draft" that distills a
+  cross-session SKILL.md from patterns that recur across sessions, an
+  "archive prompt review" that samples recent sessions per project and
+  scores your prompt-writing against the outcomes, and per-project prompts
   for each directory group.
 - **UI scale** — the zoom control in the top bar (90–125%, default 110%)
   scales the whole interface; your choice is remembered across visits and
@@ -106,13 +120,21 @@ itself (one `curl`).
 The generated prompt always contains:
 
 - the exact URL of the transcript: `http://127.0.0.1:3000/api/sessions/<id>`
+- the exact URL of the compact digest: `http://127.0.0.1:3000/api/distill/<id>`
+  — the main branch grouped into turns, each user prompt paired with the
+  thinking, the answer, the tool calls and their outcomes, per-turn flags,
+  failure signatures, and the divergence map. Newer variants (win
+  distillation, prompt review) fetch the digest first; every prompt can
+  fall back on the full transcript.
 - session context (title, working directory, models, start time, parent
   session when forked)
 - grounding rules (cite evidence, distinguish plans from actions, say when
   the data is ambiguous, never invent)
-- the variant's task: **determine intent**, **post-mortem**, **skill draft**,
-  **explain like I'm new**, **resume this work**, **security review**, or
-  **release notes**.
+- the variant's task: **determine intent**, **post-mortem**, **win
+  distillation**, **prompt review**, **duel verdict** (a compact,
+  comparable verdict for pitting two reviewer models against each other),
+  **skill draft**, **explain like I'm new**, **resume this work**,
+  **security review**, or **release notes**.
 - the skill-draft variant emits a complete, validated SKILL.md (rules with
   triggers, safeguards, and a provenance section to delete after review),
   meant to be saved to `~/.pi/agent/skills/<name>/SKILL.md`.
@@ -128,7 +150,14 @@ for the whole store via `GET /api/sessions`; each project group has its own
 per-session `signatures` and the archive `failureSignatures` aggregate to
 surface recurring failure patterns — the raw material for the skill-draft
 variant. The `⧉ copy skill draft` button runs the same mining but outputs a
-complete cross-session SKILL.md instead of a report.
+complete cross-session SKILL.md instead of a report. The `⧉ copy prompt
+review` button samples recent sessions per project and reviews your prompt-
+writing against the thinking; the `⧉ copy synthesis prompt` button
+synthesizes the saved distillation corpus into per-project playbooks
+(agreements, contradictions, skill candidates, gaps). On `/distills` the
+saved reports are listed with citation checks and a duel view; the
+adjudication prompt (`⧉ copy adjudication prompt`) hands two conflicting
+verdicts to a third agent that fetches the digest and decides who is right.
 
 Because the server binds to 127.0.0.1, only agents on this machine can reach
 it — the prompts work as-is in any local pi session.
@@ -162,8 +191,9 @@ the document.
 
 - **Divergence map** — every abandoned branch in the session: fork point,
   size, tools used, and whether pi cleanly *eliminated* it (a
-  `branch_summary` closes it) or silently *starved* it. Click a card to jump
-  to the branch (switches to "all entries").
+  `branch_summary` closes it) or silently *starved* it. The **fork ↷**
+  button on a card jumps to the moment the path left the main branch
+  (always visible in the main view).
 - **Save-states** — the ⚑ on a message/compaction/branch summary bookmarks
   that moment in this browser only. From the panel: jump, **what next?**
   (counterfactual duel via `?until=`), or **continue** (resume from the
@@ -191,14 +221,19 @@ The server in this app is a **raw line parser**, not the pi SDK:
 
 ## Data safety
 
-**Read-only, always.** The app never writes to session files. The only
-writes in the whole codebase are to `npm` caches and Next's build output.
+**Read-only toward sessions, always.** The app never writes to session
+files. The only writes in the whole codebase are to `npm` caches, Next's
+build output, and the distillation corpus you explicitly opt into
+(`DISTILLS_DIR`, default `~/.pi/thinking-view/distills`) — saving and
+deleting reports there via `/distills` or the API.
 
 ## Configuration
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `PI_SESSIONS_DIR` | `~/.pi/agent/sessions` | Session store to inspect (relative paths work) |
+| `DISTILLS_DIR` | `~/.pi/thinking-view/distills` | Distillation corpus store (the app's only write surface; created on first save) |
+| `PI_WATCH_POLL_MS` | `1500` | Live-view fallback poll cadence (ms); tests use a small value |
 
 The UI scale (90–125%, default 110%) is a per-browser setting stored in
 `localStorage` — no environment variable needed.
@@ -214,7 +249,29 @@ The UI scale (90–125%, default 110%) is a per-browser setting stored in
   relative to the session dir); append `?until=<entryId>` to freeze the
   transcript at an entry (truncated, main branch *and* stats/signatures
   recomputed from the cut so agents never see future totals)
+- `GET /api/distill/<id>` — a deterministic distillation digest: the main
+  branch grouped into turns, each pairing the user prompt with the
+  assistant's thinking, answer, tool calls and their outcomes (resolved
+  through bashExecution twins / toolCallIds), per-turn flags (first-try
+  success, verification moves, file edits, redos, recoveries), failure
+  signatures, and the divergence map with fork turns. Optional params:
+  `mode=digest|thinking|signals` (default digest; `thinking` drops tool
+  args and output excerpts, `signals` drops transcripts, keeping flags and
+  counts), `maxThinkingChars=N` (per-message thinking cap, default 50_000,
+  `0` = unlimited), and `?until=<entryId>` for freezes. Capped fields are
+  flagged (`thinkingTruncated` etc.) so agents know when to fetch the raw
+  transcript
 - `GET /api/sessions/<id>/stream` — SSE: `snapshot`, `delta`, `ping` events
+- `GET /api/distills` — the distillation corpus: every saved report with
+  provenance (session, variant, reviewer model) and a citation summary
+  (verified/unknown entry-id counts). Newest first; bodies omitted
+- `POST /api/distills` — save a report: `{ sessionId, variant, model?,
+  text }`. The app's only write surface; writes to `DISTILLS_DIR`, never
+  to session files
+- `GET /api/distills/<id>` — one report with the full citation check
+  (which cited entry ids exist in the session, which id-shaped tokens do
+  not) and the session's entry ids for client-side deep links and duels
+- `DELETE /api/distills/<id>` — remove one report from the corpus
 
 ### Signature limits (read before mining)
 
@@ -224,8 +281,16 @@ The UI scale (90–125%, default 110%) is a per-browser setting stored in
   match.
 - **`recoveries`** require ≥1 failed attempt in the loop **and** a final
   success. All-successful re-runs are redos, not recoveries.
-- When `bashExecution` entries exist they are authoritative for bash; the
-  paired `toolCall`/`toolResult` is not double-counted.
+- `bashExecution` entries are pi's records of interactive `!`/`!!` runs
+  (model bash tool calls are `toolCall` + `toolResult` entries). When a
+  `bashExecution` exists for the same command, it is treated as the
+  authoritative outcome for that command: that command's
+  `toolCall`/`toolResult` pair is not counted for failures, error
+  markers, or redo loops. Bash tool calls without a same-command
+  `bashExecution` twin count normally — a session mixing interactive `!`
+  runs with model bash calls still reports the model's own failures.
+  Residual: when a model bash call and an interactive `!` run share a
+  command, only the `bashExecution` outcome is counted for that command.
 
 The JSON endpoints are deliberately agent-friendly: same-machine agents can
 `curl` them directly (see "Handing a session to another agent").
@@ -241,7 +306,12 @@ stats aggregation (including compaction/branch-summary usage), partial-line
 and truncation/replacement handling in the live watcher, path-traversal and
 symlink-escape rejection (absolute and relative store dirs), parent-cycle
 safety in tree computation, the id codec, the copyable prompt builders,
-view filtering/truncation (6,000-char boundary, surrogate-safe cuts),
+the distillation digest (turn grouping, outcome resolution, redo/recovery
+flags, caps, modes, agent-only sessions, `?until=` freezes), citation
+checks (word boundaries, 8-hex unknown tokens, linkify segments), the
+corpus store (CRUD, id validation, corrupt-file tolerance) and its API
+routes (save/list/verify/delete, input rejection, traversal ids), view
+filtering/truncation (6,000-char boundary, surrogate-safe cuts),
 fence-safe Markdown export with branch-aware prompt pairing, and a
 demo-fixture round-trip test that keeps `buildDemoSession`'s stats and tree
 in lockstep with `parseSession`.
@@ -253,6 +323,9 @@ Node 22 and 24.
 
 ```
 src/lib/sessions.ts        parser + store + live watcher (server-only)
+src/lib/digest.ts          distillation digest: turns, flags, outcomes (pure)
+src/lib/citations.ts       citation checks + deep-link segments (pure)
+src/lib/distill-store.ts   distillation corpus store (server-only)
 src/lib/ids.ts             client-safe id encode/decode
 src/lib/format.ts          number/date formatting
 src/lib/filter.ts          shared view logic: entry filter, truncation, anchors

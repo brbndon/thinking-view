@@ -10,8 +10,15 @@
  *   intentional re-reads and successful re-runs — they are NOT failure-gated.
  * - recoveries require ≥1 failed attempt in the loop AND a final success.
  * - Arguments are canonicalized (sorted keys) so key order does not split loops.
- * - When bashExecution entries exist, they are authoritative for bash: the
- *   matching toolCall/toolResult pair is not double-counted.
+ * - bashExecution entries are pi's records of interactive `!`/`!!` runs
+ *   (model bash tool calls are toolCall + toolResult entries). When a
+ *   bashExecution exists for a command, it is treated as the authoritative
+ *   outcome for that command: that command's toolCall/toolResult pair is
+ *   not counted for failures, error markers, or redos. Pairing is per
+ *   command, so tool-call-only bash runs (no same-command bashExecution)
+ *   still count normally. Residual: when a model bash call and an
+ *   interactive `!` run share a command, only the bashExecution outcome
+ *   is counted.
  */
 import type { ParsedEntry } from "./sessions.ts";
 
@@ -93,7 +100,7 @@ export function stableStringify(value: unknown): string {
 }
 
 /** Extract the primary file path from a tool call's arguments, if it has one. */
-function pathFromArgs(tool: string, args: Record<string, unknown>): string | null {
+export function pathFromArgs(tool: string, args: Record<string, unknown>): string | null {
   const name = tool.toLowerCase();
   const isFileTool =
     name === "apply_patch" ||
@@ -105,8 +112,14 @@ function pathFromArgs(tool: string, args: Record<string, unknown>): string | nul
   for (const key of FILE_ARG_KEYS) {
     const v = args[key];
     if (typeof v !== "string" || !v || v.length > 200 || v.startsWith("-")) continue;
-    // paths with a slash, a file extension, or a bare root filename (Makefile, LICENSE)
-    if (v.includes("/") || /\.[a-z0-9]{1,8}$/i.test(v) || /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(v)) {
+    // paths with a slash, a file extension, or a bare root filename
+    // (Makefile, LICENSE, .gitignore, ..tool-versions) — but never bare
+    // "." / ".." / "..." or flag-like strings
+    if (
+      v.includes("/") ||
+      /\.[a-z0-9]{1,8}$/i.test(v) ||
+      /^\.{0,2}[A-Za-z0-9][A-Za-z0-9._-]*$/.test(v)
+    ) {
       return v;
     }
   }
@@ -149,14 +162,24 @@ export function computeFailureSignatures(entries: ParsedEntry[]): FailureSignatu
   const churnByPath = new Map<string, number>();
   // pair tool calls with their results: toolCallId → succeeded (no result = unknown)
   const results = new Map<string, boolean>();
-  // When bashExecution records exist they are the authoritative bash record
-  // (one run = toolCall + toolResult + bashExecution). Prefer them so a single
-  // run is not counted twice for failures, error markers, or redo loops.
-  const hasBashExecution = entries.some((e) => e.role === "bashExecution");
+  // bash toolCall id → command, and the set of commands that have a
+  // bashExecution record. A bash toolCall/toolResult is only skipped when its
+  // command also has a bashExecution twin (the documented triple) — per
+  // command, not session-global, so tool-call-only bash runs still count.
+  const toolCallCommands = new Map<string, string>();
+  const bashExecCommands = new Set<string>();
 
   for (const e of entries) {
     if (e.role === "toolResult" && e.toolCallId) {
       results.set(e.toolCallId, e.isError !== true);
+    }
+    if (e.role === "bashExecution" && typeof e.command === "string" && e.command) {
+      bashExecCommands.add(e.command);
+    }
+    for (const t of e.toolCalls ?? []) {
+      if (t.name === "bash" && typeof t.arguments?.command === "string") {
+        toolCallCommands.set(t.id, t.arguments.command);
+      }
     }
   }
   let failedCalls = 0;
@@ -172,10 +195,10 @@ export function computeFailureSignatures(entries: ParsedEntry[]): FailureSignatu
 
     if (e.role === "toolResult") {
       const tool = e.toolName || "tool";
-      // bashExecution is authoritative when present — skip the paired toolResult
-      if (hasBashExecution && tool === "bash") {
-        // still fall through for nothing — redo is driven by bashExecution
-      } else {
+      // skip only when this result has a bashExecution twin for the same
+      // command — the bashExecution is authoritative for that run
+      const pairedCommand = toolCallCommands.get(e.toolCallId ?? "");
+      if (!(tool === "bash" && pairedCommand !== undefined && bashExecCommands.has(pairedCommand))) {
         if (e.isError === true) {
           failedCalls++;
           failedByTool.set(tool, (failedByTool.get(tool) ?? 0) + 1);
@@ -198,9 +221,13 @@ export function computeFailureSignatures(entries: ParsedEntry[]): FailureSignatu
     }
 
     for (const t of e.toolCalls ?? []) {
-      // When bashExecution entries exist, skip bash toolCalls for redo — the
-      // bashExecution record is the single source of truth for that run.
-      if (!(hasBashExecution && t.name === "bash")) {
+      // skip a bash toolCall for redo only when the same command has a
+      // bashExecution twin (that record drives the redo key instead)
+      const bashTwin =
+        t.name === "bash" &&
+        typeof t.arguments?.command === "string" &&
+        bashExecCommands.has(t.arguments.command);
+      if (!bashTwin) {
         const key = t.name + "\n" + stableStringify(t.arguments ?? {});
         const ok = results.has(t.id) ? results.get(t.id) : undefined;
         bumpRedo(redoByKey, key, t.name, {
