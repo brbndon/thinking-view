@@ -98,6 +98,8 @@ test("digest: events record markers with entry ids", () => {
 test("digest: per-turn flags from deterministic signals", () => {
   const f = digest.turns[0].flags;
   assert.equal(f.hadError, false, "main branch of the demo is clean");
+  assert.equal(f.hadAnswer, true, "demo assistants leave answer text");
+  assert.equal(f.closedWithAnswer, true, "last demo assistant stopReason is stop");
   assert.equal(f.firstTrySuccess, true, "first tool call succeeded");
   assert.equal(f.toolCalls, 2);
   assert.equal(f.failedCalls, 0);

@@ -95,10 +95,11 @@ npm run dev
   generates a ready-made prompt for a new agent session: the agent reads the
   transcript from the local JSON API and either determines intent, runs a
   performance post-mortem (why the assistant did well or poorly, with every
-  claim evidence-cited), distills a **win distillation** (the reasoning
-  moves that carried a good session, so the next one can repeat them),
-  reviews the **user's prompts** (clarity, what the thinking had to guess,
-  and a rewrite for each prompt), distills a ready-to-save SKILL.md draft,
+  claim evidence-cited), distills a **win distillation** (extracts what the
+  model delivered, scores it against the user's request, then keeps only the
+  reasoning moves that caused a good fit), reviews the **user's prompts**
+  (clarity, what the thinking had to guess, and a rewrite for each prompt),
+  distills a ready-to-save SKILL.md draft,
   explains it in plain language, produces a resume brief, runs a security
   review, or writes release notes. The home page has a matching "archive
   prompt" for the whole store, an "archive skill draft" that distills a
@@ -131,10 +132,11 @@ The generated prompt always contains:
 - grounding rules (cite evidence, distinguish plans from actions, say when
   the data is ambiguous, never invent)
 - the variant's task: **determine intent**, **post-mortem**, **win
-  distillation**, **prompt review**, **duel verdict** (a compact,
-  comparable verdict for pitting two reviewer models against each other),
-  **skill draft**, **explain like I'm new**, **resume this work**,
-  **security review**, or **release notes**.
+  distillation** (request → delivered output → fit → reusable moves),
+  **prompt review**, **duel verdict** (a compact, comparable verdict for
+  pitting two reviewer models against each other), **skill draft**,
+  **explain like I'm new**, **resume this work**, **security review**, or
+  **release notes**.
 - the skill-draft variant emits a complete, validated SKILL.md (rules with
   triggers, safeguards, and a provenance section to delete after review),
   meant to be saved to `~/.pi/agent/skills/<name>/SKILL.md`.
@@ -252,9 +254,10 @@ The UI scale (90–125%, default 110%) is a per-browser setting stored in
 - `GET /api/distill/<id>` — a deterministic distillation digest: the main
   branch grouped into turns, each pairing the user prompt with the
   assistant's thinking, answer, tool calls and their outcomes (resolved
-  through bashExecution twins / toolCallIds), per-turn flags (first-try
-  success, verification moves, file edits, redos, recoveries), failure
-  signatures, and the divergence map with fork turns. Optional params:
+  through bashExecution twins / toolCallIds), per-turn flags (hadAnswer,
+  closedWithAnswer, first-try success, verification moves, file edits, redos,
+  recoveries), failure signatures, and the divergence map with fork turns.
+  Optional params:
   `mode=digest|thinking|signals` (default digest; `thinking` drops tool
   args and output excerpts, `signals` drops transcripts, keeping flags and
   counts), `maxThinkingChars=N` (per-message thinking cap, default 50_000,

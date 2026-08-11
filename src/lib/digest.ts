@@ -112,6 +112,13 @@ export interface DigestEvent {
 export interface TurnFlags {
   /** any failed tool call, failed bash run, or assistant stopReason "error" in the turn */
   hadError: boolean;
+  /** at least one assistant message in the turn had non-empty answer text */
+  hadAnswer: boolean;
+  /**
+   * the last assistant message closed cleanly with an answer (stop / end_turn),
+   * not mid tool-use and not on an error stopReason
+   */
+  closedWithAnswer: boolean;
   /** outcome of the first tool call with a result; null when the turn had none */
   firstTrySuccess: boolean | null;
   /** tool calls whose name or command is a build/test/check/lint/typecheck move */
@@ -126,6 +133,18 @@ export interface TurnFlags {
   recoveries: number;
   toolCalls: number;
   failedCalls: number;
+}
+
+/** stopReason values that mean the assistant finished speaking (not tool-use / error). */
+function isCleanAnswerStop(reason?: string): boolean {
+  if (!reason) return true;
+  const r = reason.toLowerCase().replace(/[-_]/g, "");
+  return r === "stop" || r === "endturn" || r === "end";
+}
+
+function isToolUseStop(reason?: string): boolean {
+  if (!reason) return false;
+  return /tool[_-]?use/i.test(reason);
 }
 
 export interface DigestTurn {
@@ -270,6 +289,8 @@ function newTurn(turn: number): TurnBuilder {
     redoKeys: new Map(),
     flags: {
       hadError: false,
+      hadAnswer: false,
+      closedWithAnswer: false,
       firstTrySuccess: null,
       verificationMoves: 0,
       editedFiles: 0,
@@ -540,6 +561,15 @@ export function computeSessionDigest(
     t.flags.toolCalls = calls.length;
     t.flags.editedThenVerified = t.flags.editedFiles > 0 && t.flags.verificationMoves > 0;
     t.flags.hadError = t.flags.hadError || t.flags.failedCalls > 0;
+    t.flags.hadAnswer = t.assistants.some((m) => (m.answerChars ?? 0) > 0);
+    const lastAsst = t.assistants[t.assistants.length - 1];
+    t.flags.closedWithAnswer = Boolean(
+      lastAsst &&
+        (lastAsst.answerChars ?? 0) > 0 &&
+        !isToolUseStop(lastAsst.stopReason) &&
+        isCleanAnswerStop(lastAsst.stopReason) &&
+        lastAsst.stopReason !== "error",
+    );
 
     let durationMs: number | undefined;
     if (t.startedAt && t.endedAt) {
@@ -599,6 +629,7 @@ export function computeSessionDigest(
 
   const note = [
     `Main branch only, grouped into ${finalized.length} turn(s); abandoned branches appear in the divergences section.`,
+    "Each turn pairs the user prompt with assistant answers, tool outcomes, and flags (hadAnswer, closedWithAnswer, firstTrySuccess, redos, recoveries, verificationMoves, editedThenVerified, failedCalls).",
     "Turn tokens/cost cover conversation usage; compaction and branch_summary usage is included in the top-level stats.",
     "Capped fields are flagged (truncatedThinking / truncatedAnswers / argsTruncated / excerptTruncated) — the raw transcript endpoint (/api/sessions/<id>) carries the full text.",
     "Signatures cover all entries; turns cover the main branch.",

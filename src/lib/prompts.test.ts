@@ -33,11 +33,13 @@ test("sessionPrompt: every variant points the agent at the local API and the dig
   }
 });
 
-test("sessionPrompt: intent variant asks for intent and outcome", () => {
+test("sessionPrompt: intent variant compares request to delivered output", () => {
   const p = sessionPrompt(base, "intent");
-  assert.match(p, /Determine the user's intent/);
-  assert.match(p, /INTENT — what was the user trying to accomplish/);
-  assert.match(p, /OUTCOME — was the intent fulfilled/);
+  assert.match(p, /Compare the user's request to what the model actually delivered/);
+  assert.match(p, /REQUEST — quote each distinct user ask/);
+  assert.match(p, /DELIVERED — extract the model's output/);
+  assert.match(p, /FIT — for each request/);
+  assert.match(p, /QUALITY — was the delivered work good/);
 });
 
 test("sessionPrompt: variants differ from each other", () => {
@@ -63,17 +65,19 @@ test("sessionPrompt: parent session id is embedded when present, absent otherwis
   assert.ok(!q.includes("parent session"), "no parent mention without a parent");
 });
 
-test("sessionPrompt: postmortem variant asks for verdict, causes, and refusals", () => {
+test("sessionPrompt: postmortem variant asks for request, delivered, verdict, causes, and refusals", () => {
   const p = sessionPrompt(base, "postmortem");
+  assert.match(p, /REQUEST — what the user asked for/);
   assert.match(p, /VERDICT/);
+  assert.match(p, /DELIVERED — what the model actually produced/);
   assert.match(p, /WENT WELL/);
   assert.match(p, /WENT WRONG/);
   assert.match(p, /CAUSES/);
   assert.match(p, /REFUSALS/);
-  assert.match(p, /COMPETING EXPLANATIONS/);
   assert.match(p, /NEXT SESSION/);
   assert.match(p, /Cite evidence for every claim/);
   assert.match(p, /would have done better — do not guess/);
+  assert.match(p, /matched the ask/);
   assert.notEqual(p, sessionPrompt(base, "intent"));
 });
 
@@ -134,8 +138,16 @@ test("overviewPrompt: points at the archive endpoint, read-only, grounded", () =
   assert.match(p, /failedCalls/);
 });
 
-test("sessionPrompt: win distillation asks for the moves that carried the session", () => {
+test("sessionPrompt: win distillation extracts delivery, scores fit, then distills moves", () => {
   const p = sessionPrompt(base, "wins");
+  assert.match(p, /extract what the model DELIVERED/);
+  assert.match(p, /USER'S REQUEST/);
+  assert.match(p, /REQUEST — quote each distinct user ask/);
+  assert.match(p, /DELIVERED — what left the session as real output/);
+  assert.match(p, /FIT — for the final request/);
+  assert.match(p, /complete \| partial \| missed \| wrong \| over-scoped/);
+  assert.match(p, /hadAnswer/);
+  assert.match(p, /closedWithAnswer/);
   assert.match(p, /nothing worth distilling/);
   assert.match(p, /VERDICT/);
   assert.match(p, /MOVES/);
@@ -146,7 +158,7 @@ test("sessionPrompt: win distillation asks for the moves that carried the sessio
   assert.match(p, /COSTS/);
   assert.match(p, /KEEP/);
   assert.match(p, /At most six/);
-  assert.match(p, /deterministic signals/);
+  assert.match(p, /Never invent a delivery/);
   assert.notEqual(p, sessionPrompt(base, "postmortem"));
 });
 
@@ -169,11 +181,14 @@ test("sessionPrompt: prompt review scores the user's prompts against the thinkin
 test("sessionPrompt: duel verdict asks for a compact comparable verdict", () => {
   const p = sessionPrompt(base, "duel");
   assert.match(p, /under 250 words/);
+  assert.match(p, /REQUEST — the user's ask/);
+  assert.match(p, /DELIVERED — what the model actually shipped/);
   assert.match(p, /VERDICT/);
   assert.match(p, /SIGNALS/);
-  assert.match(p, /MOVES/);
   assert.match(p, /DOUBTS/);
   assert.match(p, /checked against the session/);
+  assert.match(p, /hadAnswer/);
+  assert.match(p, /closedWithAnswer/);
   assert.match(p, /edited-then-verified/);
   assert.notEqual(p, sessionPrompt(base, "wins"));
 });
