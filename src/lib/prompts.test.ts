@@ -68,16 +68,21 @@ test("sessionPrompt: parent session id is embedded when present, absent otherwis
 test("sessionPrompt: postmortem variant asks for request, delivered, verdict, causes, and refusals", () => {
   const p = sessionPrompt(base, "postmortem");
   assert.match(p, /REQUEST — what the user asked for/);
-  assert.match(p, /VERDICT/);
   assert.match(p, /DELIVERED — what the model actually produced/);
+  assert.match(p, /VERDICT/);
   assert.match(p, /WENT WELL/);
   assert.match(p, /WENT WRONG/);
   assert.match(p, /CAUSES/);
   assert.match(p, /REFUSALS/);
+  assert.match(p, /alternate reading/);
   assert.match(p, /NEXT SESSION/);
   assert.match(p, /Cite evidence for every claim/);
-  assert.match(p, /would have done better — do not guess/);
   assert.match(p, /matched the ask/);
+  // Inventory before judgment: REQUEST → DELIVERED → VERDICT
+  const req = p.indexOf("1. REQUEST");
+  const del = p.indexOf("2. DELIVERED");
+  const ver = p.indexOf("3. VERDICT");
+  assert.ok(req < del && del < ver, "postmortem orders request → delivered → verdict");
   assert.notEqual(p, sessionPrompt(base, "intent"));
 });
 
@@ -148,6 +153,8 @@ test("sessionPrompt: win distillation extracts delivery, scores fit, then distil
   assert.match(p, /complete \| partial \| missed \| wrong \| over-scoped/);
   assert.match(p, /hadAnswer/);
   assert.match(p, /closedWithAnswer/);
+  assert.match(p, /tool-only delivery/);
+  assert.match(p, /over-scoped delivery/);
   assert.match(p, /nothing worth distilling/);
   assert.match(p, /VERDICT/);
   assert.match(p, /MOVES/);
@@ -189,6 +196,8 @@ test("sessionPrompt: duel verdict asks for a compact comparable verdict", () => 
   assert.match(p, /checked against the session/);
   assert.match(p, /hadAnswer/);
   assert.match(p, /closedWithAnswer/);
+  assert.match(p, /answer text only/);
+  assert.match(p, /over-scoped/);
   assert.match(p, /edited-then-verified/);
   assert.notEqual(p, sessionPrompt(base, "wins"));
 });
@@ -197,8 +206,8 @@ test("duelAdjudicationPrompt: embeds both verdicts and points at the digest", ()
   const p = duelAdjudicationPrompt({
     origin: "http://127.0.0.1:3000",
     sessionId: "abc_123",
-    verdictA: "VERDICT — good\nMOVES — e2",
-    verdictB: "VERDICT — mixed\nMOVES — e4",
+    verdictA: "VERDICT — good\nDELIVERED — e2",
+    verdictB: "VERDICT — mixed\nDELIVERED — e4",
   });
   assert.match(p, /http:\/\/127\.0\.0\.1:3000\/api\/distill\/abc_123/);
   assert.match(p, /Reviewer A's verdict/);
@@ -208,6 +217,8 @@ test("duelAdjudicationPrompt: embeds both verdicts and points at the digest", ()
   assert.match(p, /DISAGREEMENTS/);
   assert.match(p, /EVIDENCE/);
   assert.match(p, /MERGED VERDICT/);
+  assert.match(p, /request-fit/);
+  assert.match(p, /delivered vs what was asked/);
   assert.match(p, /UNRESOLVED/);
   assert.match(p, /strictly read-only/);
 });

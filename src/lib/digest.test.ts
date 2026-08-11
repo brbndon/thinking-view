@@ -162,11 +162,186 @@ test("digest: signals mode drops transcripts, keeps flags and signatures", () =>
   assert.equal(t.prompt, undefined);
   assert.equal(t.assistantMessages.length, 0);
   assert.equal(t.flags.firstTrySuccess, true);
+  assert.equal(t.flags.hadAnswer, true, "answer flags survive signals prune");
+  assert.equal(t.flags.closedWithAnswer, true, "closure flags survive signals prune");
   assert.equal(t.toolCalls[0].name, "read_file");
   assert.equal(t.toolCalls[0].args, undefined);
   assert.equal(t.toolCalls[0].result!.ok, true);
   assert.ok(s.signatures, "signatures present in signals mode");
   assert.equal(s.meta.thinkingChars, digest.meta.thinkingChars, "meta reflects the full branch");
+});
+
+/** Minimal assistant-flag matrix: hadAnswer / closedWithAnswer edge cases. */
+function turnFlags(
+  assistants: {
+    id: string;
+    text?: string;
+    stopReason?: string;
+    toolCalls?: { id: string; name: string; arguments: Record<string, unknown> }[];
+  }[],
+) {
+  const entries: Omit<ParsedEntry, "depth" | "onMain">[] = [
+    {
+      id: "u1",
+      parentId: null,
+      timestamp: "2025-01-01T10:00:00Z",
+      kind: "message",
+      role: "user",
+      text: "do the thing",
+    },
+  ];
+  let parent = "u1";
+  for (const a of assistants) {
+    entries.push({
+      id: a.id,
+      parentId: parent,
+      timestamp: "2025-01-01T10:00:01Z",
+      kind: "message",
+      role: "assistant",
+      model: "m",
+      text: a.text ?? "",
+      stopReason: a.stopReason,
+      toolCalls: a.toolCalls,
+    });
+    parent = a.id;
+  }
+  return computeSessionDigest(makeSession(entries as ParsedEntry[])).turns[0].flags;
+}
+
+test("digest: closedWithAnswer false when last stop is tool_use / toolUse", () => {
+  const snake = turnFlags([
+    { id: "a1", text: "working", stopReason: "tool_use", toolCalls: [{ id: "c1", name: "bash", arguments: { command: "ls" } }] },
+  ]);
+  assert.equal(snake.hadAnswer, true);
+  assert.equal(snake.closedWithAnswer, false);
+
+  const camel = turnFlags([{ id: "a1", text: "working", stopReason: "toolUse" }]);
+  assert.equal(camel.hadAnswer, true);
+  assert.equal(camel.closedWithAnswer, false);
+});
+
+test("digest: closedWithAnswer false when stopReason missing but last assistant opened tools", () => {
+  const f = turnFlags([
+    {
+      id: "a1",
+      text: "working",
+      toolCalls: [{ id: "c1", name: "bash", arguments: { command: "ls" } }],
+    },
+  ]);
+  assert.equal(f.hadAnswer, true);
+  assert.equal(f.closedWithAnswer, false, "missing stop + tools is not a clean close");
+});
+
+test("digest: closedWithAnswer true when stopReason missing and no tools", () => {
+  const f = turnFlags([{ id: "a1", text: "done" }]);
+  assert.equal(f.hadAnswer, true);
+  assert.equal(f.closedWithAnswer, true, "legacy rows without stopReason still close cleanly");
+});
+
+test("digest: empty answer is not hadAnswer / closedWithAnswer even on stop", () => {
+  const f = turnFlags([{ id: "a1", text: "", stopReason: "stop" }]);
+  assert.equal(f.hadAnswer, false);
+  assert.equal(f.closedWithAnswer, false);
+});
+
+test("digest: error stop and max_tokens do not closedWithAnswer", () => {
+  const err = turnFlags([{ id: "a1", text: "oops", stopReason: "error" }]);
+  assert.equal(err.hadAnswer, true);
+  assert.equal(err.hadError, true);
+  assert.equal(err.closedWithAnswer, false);
+
+  const cap = turnFlags([{ id: "a1", text: "oops", stopReason: "Error" }]);
+  assert.equal(cap.hadError, true, "error stopReason is case-insensitive");
+  assert.equal(cap.closedWithAnswer, false);
+
+  const max = turnFlags([{ id: "a1", text: "partial...", stopReason: "max_tokens" }]);
+  assert.equal(max.hadAnswer, true);
+  assert.equal(max.closedWithAnswer, false);
+});
+
+test("digest: end_turn and stop close cleanly; later tool_use reopens", () => {
+  const end = turnFlags([{ id: "a1", text: "done", stopReason: "end_turn" }]);
+  assert.equal(end.closedWithAnswer, true);
+
+  const reopen = turnFlags([
+    { id: "a1", text: "plan", stopReason: "stop" },
+    {
+      id: "a2",
+      text: "still going",
+      stopReason: "tool_use",
+      toolCalls: [{ id: "c1", name: "bash", arguments: { command: "ls" } }],
+    },
+  ]);
+  assert.equal(reopen.hadAnswer, true);
+  assert.equal(reopen.closedWithAnswer, false, "last message is mid tool-use");
+});
+
+test("digest: tool-only delivery leaves answer flags false", () => {
+  const entries: Omit<ParsedEntry, "depth" | "onMain">[] = [
+    {
+      id: "u1",
+      parentId: null,
+      timestamp: "2025-01-01T10:00:00Z",
+      kind: "message",
+      role: "user",
+      text: "edit a.ts",
+    },
+    {
+      id: "a1",
+      parentId: "u1",
+      timestamp: "2025-01-01T10:00:01Z",
+      kind: "message",
+      role: "assistant",
+      model: "m",
+      text: "",
+      stopReason: "tool_use",
+      toolCalls: [{ id: "c1", name: "edit_file", arguments: { path: "a.ts" } }],
+    },
+    {
+      id: "r1",
+      parentId: "a1",
+      timestamp: "2025-01-01T10:00:02Z",
+      kind: "message",
+      role: "toolResult",
+      toolCallId: "c1",
+      toolName: "edit_file",
+      text: "ok",
+    },
+    {
+      id: "a2",
+      parentId: "r1",
+      timestamp: "2025-01-01T10:00:03Z",
+      kind: "message",
+      role: "assistant",
+      model: "m",
+      text: "",
+      stopReason: "stop",
+    },
+  ];
+  const f = computeSessionDigest(makeSession(entries as ParsedEntry[])).turns[0].flags;
+  assert.equal(f.hadAnswer, false);
+  assert.equal(f.closedWithAnswer, false);
+  assert.equal(f.editedFiles, 1);
+  assert.equal(f.firstTrySuccess, true);
+});
+
+test("digest: interactive bash-only turn has no answer flags", () => {
+  const entries: Omit<ParsedEntry, "depth" | "onMain">[] = [
+    {
+      id: "b1",
+      parentId: null,
+      timestamp: "2025-01-01T10:00:00Z",
+      kind: "message",
+      role: "bashExecution",
+      command: "ls -la",
+      output: "src",
+      exitCode: 0,
+    },
+  ];
+  const f = computeSessionDigest(makeSession(entries as ParsedEntry[])).turns[0].flags;
+  assert.equal(f.hadAnswer, false);
+  assert.equal(f.closedWithAnswer, false);
+  assert.equal(f.toolCalls, 1);
 });
 
 test("digest: thinking mode drops tool args and output excerpts", () => {

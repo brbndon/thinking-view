@@ -110,13 +110,14 @@ export interface DigestEvent {
 }
 
 export interface TurnFlags {
-  /** any failed tool call, failed bash run, or assistant stopReason "error" in the turn */
+  /** any failed tool call, failed bash run, or assistant stopReason error in the turn */
   hadError: boolean;
   /** at least one assistant message in the turn had non-empty answer text */
   hadAnswer: boolean;
   /**
-   * the last assistant message closed cleanly with an answer (stop / end_turn),
-   * not mid tool-use and not on an error stopReason
+   * the last assistant message closed cleanly with non-empty answer text:
+   * stop / end_turn (or missing stopReason only when that message opened no
+   * tools) — not mid tool-use, not error, not truncated stop reasons
    */
   closedWithAnswer: boolean;
   /** outcome of the first tool call with a result; null when the turn had none */
@@ -135,16 +136,25 @@ export interface TurnFlags {
   failedCalls: number;
 }
 
+/** Normalize stopReason for comparisons (case, hyphen, underscore). */
+function normalizeStopReason(reason?: string): string {
+  return (reason ?? "").toLowerCase().replace(/[-_]/g, "");
+}
+
 /** stopReason values that mean the assistant finished speaking (not tool-use / error). */
 function isCleanAnswerStop(reason?: string): boolean {
-  if (!reason) return true;
-  const r = reason.toLowerCase().replace(/[-_]/g, "");
+  if (!reason) return false;
+  const r = normalizeStopReason(reason);
   return r === "stop" || r === "endturn" || r === "end";
 }
 
 function isToolUseStop(reason?: string): boolean {
   if (!reason) return false;
   return /tool[_-]?use/i.test(reason);
+}
+
+function isErrorStop(reason?: string): boolean {
+  return normalizeStopReason(reason) === "error";
 }
 
 export interface DigestTurn {
@@ -383,7 +393,7 @@ export function computeSessionDigest(
         }
         cur.assistants.push(msg);
         addUsage(cur, e.usage);
-        if (e.stopReason === "error") cur.flags.hadError = true;
+        if (isErrorStop(e.stopReason)) cur.flags.hadError = true;
         for (const c of e.toolCalls ?? []) cur.pendingCalls.push({ call: c, entryId: e.id });
       } else if (e.role === "toolResult") {
         addUsage(cur, e.usage);
@@ -563,12 +573,20 @@ export function computeSessionDigest(
     t.flags.hadError = t.flags.hadError || t.flags.failedCalls > 0;
     t.flags.hadAnswer = t.assistants.some((m) => (m.answerChars ?? 0) > 0);
     const lastAsst = t.assistants[t.assistants.length - 1];
+    // Missing stopReason is only "clean" when the last assistant opened no tools
+    // (legacy / incomplete rows); tool-calling messages without a stop reason
+    // must not read as a finished answer.
+    const lastOpenedTools = Boolean(
+      lastAsst && t.pendingCalls.some((p) => p.entryId === lastAsst.entryId),
+    );
     t.flags.closedWithAnswer = Boolean(
       lastAsst &&
         (lastAsst.answerChars ?? 0) > 0 &&
+        !isErrorStop(lastAsst.stopReason) &&
         !isToolUseStop(lastAsst.stopReason) &&
-        isCleanAnswerStop(lastAsst.stopReason) &&
-        lastAsst.stopReason !== "error",
+        (lastAsst.stopReason
+          ? isCleanAnswerStop(lastAsst.stopReason)
+          : !lastOpenedTools),
     );
 
     let durationMs: number | undefined;
