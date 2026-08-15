@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { HarvestButton } from "./harvest-button";
 import { HARVEST_VARIANT, type SessionPromptInput } from "@/lib/prompts";
@@ -40,13 +40,18 @@ export function HarvestPanel({
   const [detail, setDetail] = useState<Detail | null>(null);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  /** Harvest id shown when waiting started; poll ignores this id until a newer one appears. */
+  const waitIgnoreIdRef = useRef<string | null>(null);
+  const detailRef = useRef(detail);
+  detailRef.current = detail;
 
-  const loadLatest = useCallback(async (): Promise<boolean> => {
+  const loadLatest = useCallback(async (opts?: { ignoreId?: string | null }): Promise<boolean> => {
     const res = await fetch(`/api/distills?sessionId=${encodeURIComponent(sessionId)}`);
     if (!res.ok) return false;
     const { distills } = (await res.json()) as { distills: ListItem[] };
     const hit = distills.find((d) => d.variant === HARVEST_VARIANT);
     if (!hit) return false;
+    if (opts?.ignoreId != null && hit.id === opts.ignoreId) return false;
     const full = await fetch(`/api/distills/${encodeURIComponent(hit.id)}`);
     if (!full.ok) return false;
     setDetail((await full.json()) as Detail);
@@ -54,25 +59,31 @@ export function HarvestPanel({
     return true;
   }, [sessionId]);
 
+  const enterWaiting = useCallback(() => {
+    waitIgnoreIdRef.current = detailRef.current?.id ?? null;
+    setPhase("waiting");
+    setPasteOpen(true);
+  }, []);
+
   useEffect(() => {
     void loadLatest();
   }, [loadLatest]);
 
   useEffect(() => {
     if (waitNonce == null || waitNonce <= 0) return;
-    setPhase("waiting");
-    setPasteOpen(true);
-  }, [waitNonce]);
+    enterWaiting();
+  }, [waitNonce, enterWaiting]);
 
   useEffect(() => {
     if (phase !== "waiting") return;
     const started = Date.now();
+    const ignoreId = waitIgnoreIdRef.current;
     const iv = window.setInterval(() => {
       if (Date.now() - started >= 90_000) {
         setPhase("none");
         return;
       }
-      void loadLatest();
+      void loadLatest({ ignoreId });
     }, 2000);
     return () => window.clearInterval(iv);
   }, [phase, loadLatest]);
@@ -111,10 +122,7 @@ export function HarvestPanel({
         {phase !== "saved" && (
           <HarvestButton
             input={input}
-            onCopied={() => {
-              setPhase("waiting");
-              setPasteOpen(true);
-            }}
+            onCopied={enterWaiting}
           />
         )}
         <button
