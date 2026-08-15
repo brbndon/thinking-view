@@ -127,13 +127,43 @@ export default function GuidePage() {
             messages it has, roughly how much text passed through it (tokens),
             its estimated cost, and a small bar showing how much of the
             assistant&apos;s writing was private reasoning — the{" "}
-            <em>&ldquo;% thought&rdquo;</em> meter.
+            <em>&ldquo;% thought&rdquo;</em> meter. Rows also show a process
+            label (
+            <span className="text-ok">clean</span> /{" "}
+            <span className="text-ember">messy</span> /{" "}
+            <span className="text-err">looping</span>
+            ), chips for failed calls, redos, recoveries, and file churn when
+            those counts are above zero, a harvested mark when a Harvest report
+            exists, and a Harvest button.
           </p>
           <p>
             The search box filters by the text of your prompts. The colored
             chips below it filter by model, and the dropdown filters by project.
-            A <span className="text-ember-dim">live</span> badge means that
-            conversation is still being written right now.
+            You can also filter by process health and hide sessions that already
+            have a Harvest report. A{" "}
+            <span className="text-ember-dim">live</span> badge means that
+            conversation is still being written right now.{" "}
+            <span className="text-ok">clean</span> is not a compliment about the
+            answer — it only describes the tool loop.
+          </p>
+        </Section>
+
+        <Section overline="harvest" title="Turning a session into a skill">
+          <p>
+            Harvest copies a prompt you paste into a new local assistant
+            session. That assistant reads this site, judges whether the
+            model actually did what you asked, and — only if the session
+            earned it — drafts a SKILL.md. It then saves the report back
+            here. If the save does not land, paste the report on the
+            session page.
+          </p>
+          <p>
+            <span className="text-ok">clean</span>,{" "}
+            <span className="text-ember">messy</span>, and{" "}
+            <span className="text-err">looping</span> describe the tool
+            loop — failed calls, repeated commands, recoveries — not
+            whether the answer was right. A clean session can still have
+            missed the question. Harvest is what decides that.
           </p>
         </Section>
 

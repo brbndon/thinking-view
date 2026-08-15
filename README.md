@@ -46,13 +46,17 @@ npm run dev
 ## What you get
 
 - **Session browser** (`/`) — all sessions grouped by project directory,
-  searchable by prompt text, filterable by model and project. Each row shows
-  models used, message count, tokens, cost, and a "% thought" bar (share of
-  written text that was reasoning).
+  searchable by prompt text, filterable by model, project, and process
+  health (`clean` / `messy` / `looping`). Each row shows models used,
+  failed/redo/recovery/churn chips, a harvested mark, message count,
+  tokens, cost, a "% thought" bar, and a Harvest button. Process labels
+  describe the *tool loop* (failures, redos, recoveries), not whether
+  the model answered the question.
 - **Session detail** (`/session/<id>`) — the transcript. Reasoning blocks are
   collapsed by default; expand one to read the full chain of thought in warm
   mono type. Tool calls and outputs are collapsible, model switches and
   compactions are marked inline, abandoned branches are indented and tagged.
+  The page shows the process label and the latest Harvest report.
 - **Thinking only** — a trace mode that filters the timeline to just the
   reasoning, with each conclusion dimmed beneath its thinking block.
 - **Reasoning outline** — a clickable index of every reasoning step in the
@@ -131,12 +135,13 @@ The generated prompt always contains:
   session when forked)
 - grounding rules (cite evidence, distinguish plans from actions, say when
   the data is ambiguous, never invent)
-- the variant's task: **determine intent**, **post-mortem**, **win
-  distillation** (request → delivered output → fit → reusable moves),
-  **prompt review**, **duel verdict** (a compact, comparable verdict for
-  pitting two reviewer models against each other), **skill draft**,
-  **explain like I'm new**, **resume this work**, **security review**, or
-  **release notes**.
+- the variant's task: **harvest** (request → delivered output → fit →
+  verdict → reusable moves if good/mixed → a SKILL.md if it earned one,
+  then `POST /api/distills` with `variant: "Harvest"` so the report
+  lands back on the session), **determine intent**, **post-mortem**,
+  **win distillation**, **prompt review**, **duel verdict**, **skill
+  draft**, **explain like I'm new**, **resume this work**, **security
+  review**, or **release notes**.
 - the skill-draft variant emits a complete, validated SKILL.md (rules with
   triggers, safeguards, and a provenance section to delete after review),
   meant to be saved to `~/.pi/agent/skills/<name>/SKILL.md`.
@@ -246,11 +251,13 @@ The UI scale (90–125%, default 110%) is a per-browser setting stored in
   `failureSignatures` archive aggregate; every session carries a
   `signatures` object (failed calls, error-marked outputs, redo loops,
   recovery loops, file churn, compactions, branch summaries, off-main
-  entries) so agents can mine recurring failure patterns across sessions
+  entries) so agents can mine recurring failure patterns across sessions,
+  plus `process` (`{ label, reasons }`) computed from those signatures
 - `GET /api/sessions/<id>` — full session (id is base64url of the path
   relative to the session dir); append `?until=<entryId>` to freeze the
   transcript at an entry (truncated, main branch *and* stats/signatures
-  recomputed from the cut so agents never see future totals)
+  recomputed from the cut so agents never see future totals). Includes
+  `process` (`{ label, reasons }`) computed from signatures
 - `GET /api/distill/<id>` — a deterministic distillation digest: the main
   branch grouped into turns, each pairing the user prompt with the
   assistant's thinking, answer, tool calls and their outcomes (resolved
@@ -267,7 +274,8 @@ The UI scale (90–125%, default 110%) is a per-browser setting stored in
 - `GET /api/sessions/<id>/stream` — SSE: `snapshot`, `delta`, `ping` events
 - `GET /api/distills` — the distillation corpus: every saved report with
   provenance (session, variant, reviewer model) and a citation summary
-  (verified/unknown entry-id counts). Newest first; bodies omitted
+  (verified/unknown entry-id counts). Newest first; bodies omitted.
+  Pass `?sessionId=` to list only reports for one session
 - `POST /api/distills` — save a report: `{ sessionId, variant, model?,
   text }`. The app's only write surface; writes to `DISTILLS_DIR`, never
   to session files
