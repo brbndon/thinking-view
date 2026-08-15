@@ -3,6 +3,9 @@ import { readdir } from "fs/promises";
 import os from "os";
 import path from "path";
 import { computeTree } from "./tree.ts";
+import type { FailureSignatures } from "./signatures.ts";
+import type { ProcessScore } from "./process.ts";
+import { computeEntryStats } from "./stats.ts";
 
 /**
  * Read-only parser for pi session files (JSONL under ~/.pi/agent/sessions).
@@ -10,7 +13,12 @@ import { computeTree } from "./tree.ts";
  * tree via id/parentId. Never writes to session files.
  */
 
+// The store is a deliberate runtime setting (tests and embedded uses point
+// it at a fixture dir), so opt out of Turbopack's dynamic-path tracing:
+// tracing here would pull the whole project — and the real session files —
+// into the server output.
 export const SESSION_DIR = path.resolve(
+  /* turbopackIgnore: true */
   process.env.PI_SESSIONS_DIR ||
     path.join(os.homedir(), ".pi", "agent", "sessions"),
 );
@@ -98,6 +106,7 @@ export interface ParsedEntry {
   modelId?: string; // model_change
   thinkingLevel?: string; // thinking_level_change
   summary?: string; // compaction / branch_summary
+  fromId?: string; // branch_summary — the navigation target (fork / new leaf) the summary was attached to
   tokensBefore?: number; // compaction
   name?: string; // session_info
   customType?: string; // custom / custom_message
@@ -130,6 +139,9 @@ export interface ParsedSession {
   tokensOut: number;
   cost: number;
   hasBranches: boolean;
+  /** deterministic failure signals for cross-session pattern mining */
+  signatures: FailureSignatures;
+  process: ProcessScore;
   fileSize: number;
   entries: ParsedEntry[];
 }
@@ -215,6 +227,7 @@ function parseEntryLine(line: string): ParsedEntry | null {
       break;
     case "branch_summary":
       entry.summary = raw.summary as string;
+      entry.fromId = raw.fromId as string | undefined;
       entry.usage = raw.usage as Usage | undefined;
       break;
     case "custom_message": {
@@ -264,11 +277,58 @@ export function readEntries(filePath: string): ParsedEntry[] {
   return readEntriesFromText(readFileSync(filePath).toString("utf8"));
 }
 
+/** Aggregate entry-derived stats (counts, tokens, signatures). Used by the
+ *  full parser and by `?until=` freezes so truncated views never leak
+ *  full-session totals. Pure; lives in stats.ts so the client demo shares it. */
+export { computeEntryStats } from "./stats.ts";
+export type { EntryStats } from "./stats.ts";
+
+/**
+ * Freeze a session at an entry: truncate, recompute the main branch from the
+ * cut, and recompute stats/signatures so agents never see future totals.
+ * Clones entries so the cached session is never mutated. Returns null when
+ * `untilId` is missing.
+ */
+export function freezeSessionAt(
+  session: ParsedSession,
+  untilId: string,
+): ParsedSession | null {
+  const idx = session.entries.findIndex((e) => e.id === untilId);
+  if (idx === -1) return null;
+  const entries = computeTree(
+    session.entries.slice(0, idx + 1).map((e) => ({ ...e })),
+  );
+  const stats = computeEntryStats(entries);
+  return {
+    ...session,
+    entries,
+    models: stats.models,
+    providers: stats.providers,
+    messageCount: stats.messageCount,
+    assistantCount: stats.assistantCount,
+    toolCallCount: stats.toolCallCount,
+    thinkingBlocks: stats.thinkingBlocks,
+    thinkingChars: stats.thinkingChars,
+    responseChars: stats.responseChars,
+    tokensIn: stats.tokensIn,
+    tokensOut: stats.tokensOut,
+    cost: stats.cost,
+    // keep the session's established name/firstPrompt when the freeze cuts
+    // before session_info / the first user message — identity is stable
+    firstPrompt: stats.firstPrompt ?? session.firstPrompt,
+    name: stats.name ?? session.name,
+    hasBranches: stats.hasBranches,
+    signatures: stats.signatures,
+    process: stats.process,
+    // createdAt stays the session start; updatedAt is the freeze point
+    updatedAt: stats.updatedAt || session.updatedAt,
+  };
+}
+
 function parseSession(relPath: string, filePath: string): ParsedSession {
   const rawText = readFileSync(filePath, "utf8");
   const entries = readEntriesFromText(rawText);
 
-  const children = new Map<string, ParsedEntry[]>();
   const header: Record<string, unknown> = {};
   for (const line of rawText.split("\n")) {
     if (!line.trim()) continue;
@@ -283,68 +343,10 @@ function parseSession(relPath: string, filePath: string): ParsedSession {
     }
   }
 
-  for (const e of entries) {
-    const key = e.parentId ?? "";
-    const arr = children.get(key) ?? [];
-    arr.push(e);
-    children.set(key, arr);
-  }
   computeTree(entries);
-
-  // stats
-  const models = new Set<string>();
-  const providers = new Set<string>();
-  let messageCount = 0;
-  let assistantCount = 0;
-  let toolCallCount = 0;
-  let thinkingBlocks = 0;
-  let thinkingChars = 0;
-  let responseChars = 0;
-  let tokensIn = 0;
-  let tokensOut = 0;
-  let cost = 0;
-  let firstPrompt: string | undefined;
-  let name: string | undefined;
-
-  for (const e of entries) {
-    if (e.kind === "message" && e.role) messageCount++;
-    if (e.role === "assistant") {
-      assistantCount++;
-      if (e.model) models.add(e.model);
-      if (e.provider) providers.add(e.provider);
-      if (e.usage) {
-        tokensIn += e.usage.input + (e.usage.cacheRead ?? 0) + (e.usage.cacheWrite ?? 0);
-        tokensOut += e.usage.output ?? 0;
-        cost += e.usage.cost?.total ?? 0;
-      }
-      if (e.thinking) {
-        thinkingBlocks++;
-        thinkingChars += e.thinking.length;
-      }
-      if (e.text) responseChars += e.text.length;
-    }
-    if (e.role === "toolResult" && e.usage) {
-      tokensIn += e.usage.input + (e.usage.cacheRead ?? 0) + (e.usage.cacheWrite ?? 0);
-      tokensOut += e.usage.output ?? 0;
-      cost += e.usage.cost?.total ?? 0;
-    }
-    // compactions and branch summaries are LLM-generated; pi counts their
-    // usage in session totals (docs: "included in session token and cost totals")
-    if ((e.kind === "compaction" || e.kind === "branch_summary") && e.usage) {
-      tokensIn += e.usage.input + (e.usage.cacheRead ?? 0) + (e.usage.cacheWrite ?? 0);
-      tokensOut += e.usage.output ?? 0;
-      cost += e.usage.cost?.total ?? 0;
-    }
-    if (e.toolCalls?.length) toolCallCount += e.toolCalls.length;
-    if (e.kind === "model_change" && e.modelId) models.add(e.modelId);
-    if (e.role === "user" && e.text && firstPrompt === undefined) {
-      firstPrompt = e.text.slice(0, 400);
-    }
-    if (e.kind === "session_info" && e.name) name = e.name;
-  }
-
-  const first = entries[0]?.timestamp ?? (header.timestamp as string) ?? "";
-  const last = entries.length ? entries[entries.length - 1].timestamp : first;
+  const stats = computeEntryStats(entries);
+  const first =
+    stats.createdAt || (typeof header.timestamp === "string" ? header.timestamp : "");
 
   return {
     id: String(header.id ?? path.basename(filePath, ".jsonl")),
@@ -352,22 +354,24 @@ function parseSession(relPath: string, filePath: string): ParsedSession {
     filePath,
     cwd: String(header.cwd ?? ""),
     createdAt: first,
-    updatedAt: last,
-    name,
+    updatedAt: stats.updatedAt || first,
+    name: stats.name,
     parentSession: header.parentSession as string | undefined,
-    firstPrompt,
-    models: [...models],
-    providers: [...providers],
-    messageCount,
-    assistantCount,
-    toolCallCount,
-    thinkingBlocks,
-    thinkingChars,
-    responseChars,
-    tokensIn,
-    tokensOut,
-    cost,
-    hasBranches: entries.some((x) => !x.onMain),
+    firstPrompt: stats.firstPrompt,
+    models: stats.models,
+    providers: stats.providers,
+    messageCount: stats.messageCount,
+    assistantCount: stats.assistantCount,
+    toolCallCount: stats.toolCallCount,
+    thinkingBlocks: stats.thinkingBlocks,
+    thinkingChars: stats.thinkingChars,
+    responseChars: stats.responseChars,
+    tokensIn: stats.tokensIn,
+    tokensOut: stats.tokensOut,
+    cost: stats.cost,
+    hasBranches: stats.hasBranches,
+    signatures: stats.signatures,
+    process: stats.process,
     fileSize: 0, // set by loadSession from stat
     entries,
   };
@@ -603,7 +607,11 @@ export function createSessionWatcher(
   } catch {
     watcher = undefined;
   }
-  const iv = setInterval(() => emit(false), 1500);
+  // Poll fallback cadence (fs.watch is the fast path; the poll catches
+  // missed events and replaced files). Overridable for tests/embedders via
+  // PI_WATCH_POLL_MS so the watcher suite doesn't wait on the real cadence.
+  const pollMs = Number(process.env.PI_WATCH_POLL_MS) || 1500;
+  const iv = setInterval(() => emit(false), pollMs);
 
   emit(true); // initial snapshot
 

@@ -54,11 +54,15 @@ export function entryToPiJsonl(e: ParsedEntry): string {
       break;
     case "branch_summary":
       base.summary = e.summary;
+      base.fromId = e.fromId;
       base.usage = e.usage;
       break;
     case "label":
       base.label = e.label;
       base.targetId = e.targetId;
+      break;
+    case "session_info":
+      base.name = e.name;
       break;
     default:
       break;
@@ -70,7 +74,6 @@ export function entryToPiJsonl(e: ParsedEntry): string {
 export function demoSessionJsonl(): string {
   const demo = buildDemoSession();
   const entries = demo.entries;
-  // session_info is inserted before the leaf so the leaf (e11) stays final
   const lines = [
     JSON.stringify({
       type: "session",
@@ -79,15 +82,7 @@ export function demoSessionJsonl(): string {
       timestamp: entries[0].timestamp,
       cwd: demo.cwd,
     }),
-    ...entries.slice(0, -1).map(entryToPiJsonl),
-    JSON.stringify({
-      type: "session_info",
-      id: "si000001",
-      parentId: entries[entries.length - 1].parentId,
-      timestamp: entries[0].timestamp,
-      name: demo.name,
-    }),
-    entryToPiJsonl(entries[entries.length - 1]),
+    ...entries.map(entryToPiJsonl),
   ];
   return lines.join("\n") + "\n";
 }

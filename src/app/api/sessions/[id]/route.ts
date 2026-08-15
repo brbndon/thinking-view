@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { decodeSessionId } from "@/lib/ids";
-import { getSession, resolveSessionPath } from "@/lib/sessions";
+import { freezeSessionAt, getSession, resolveSessionPath } from "@/lib/sessions";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
@@ -17,5 +17,19 @@ export async function GET(
   if (!session) {
     return NextResponse.json({ error: "Session not found" }, { status: 404 });
   }
+
+  // ?until=<entryId> freezes the transcript at an entry: the response ends
+  // there, the main branch is recomputed from the cut, and stats/signatures
+  // are recomputed over the frozen prefix so agents never see the future.
+  // Entries are cloned so the cached session's tree metadata is never mutated.
+  const until = new URL(req.url).searchParams.get("until");
+  if (until) {
+    const frozen = freezeSessionAt(session, until);
+    if (!frozen) {
+      return NextResponse.json({ error: "Entry not found" }, { status: 404 });
+    }
+    return NextResponse.json(frozen);
+  }
+
   return NextResponse.json(session);
 }

@@ -14,6 +14,10 @@ export interface TimelineProps {
   liveIds?: Set<string>;
   /** true = render every reasoning block uncapped */
   fullReasoning?: boolean;
+  /** entry ids with a save-state marker */
+  bookmarked?: Set<string>;
+  /** when set, entries show a hover bookmark button */
+  onToggleBookmark?: (entryId: string) => void;
 }
 
 export function Timeline({
@@ -22,6 +26,8 @@ export function Timeline({
   thinkingOnly,
   liveIds,
   fullReasoning = false,
+  bookmarked,
+  onToggleBookmark,
 }: TimelineProps) {
   const visible = filterEntries(entries, { all, thinkingOnly });
 
@@ -43,15 +49,39 @@ export function Timeline({
   }
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-7">
       {visible.map((e) => (
         // scroll-mt-16: keep outline jumps clear of the sticky top bar
         <div
           key={e.id}
           id={entryAnchorId(e.id)}
           style={!e.onMain ? { marginLeft: Math.min(e.depth, 6) * 16 } : undefined}
-          className={`scroll-mt-16 ${liveIds?.has(e.id) ? "animate-flash rounded-lg" : ""}`}
+          className={`group relative scroll-mt-16 ${liveIds?.has(e.id) ? "animate-flash rounded-lg" : ""}`}
         >
+          {onToggleBookmark && bookmarkable(e) && (
+            <button
+              onClick={() => onToggleBookmark(e.id)}
+              aria-pressed={bookmarked?.has(e.id) ?? false}
+              aria-label={
+                bookmarked?.has(e.id)
+                  ? "Remove this save-state"
+                  : "Save this moment as a save-state"
+              }
+              title={
+                bookmarked?.has(e.id)
+                  ? "Remove this save-state"
+                  : "Save this moment as a save-state"
+              }
+              className={`absolute -left-3 top-0.5 z-10 rounded px-0.5 font-mono text-[11px] transition-opacity focus-visible:opacity-100 focus-visible:text-mute focus-visible:outline focus-visible:outline-1 focus-visible:outline-ember-line/60 ${
+                bookmarked?.has(e.id)
+                  ? "text-ember opacity-100"
+                  : // always visible on touch / coarse pointers; hover-reveal only when hover exists
+                    "text-faint opacity-100 hover:text-mute [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
+              }`}
+            >
+              ⚑
+            </button>
+          )}
           <EntryView e={e} thinkingOnly={thinkingOnly} live={!!liveIds?.has(e.id)} fullReasoning={fullReasoning} />
           {!e.onMain && (
             <div className="mt-1 flex items-center gap-1.5 pl-1 font-mono text-[10px] text-faint">
@@ -66,6 +96,11 @@ export function Timeline({
       ))}
     </div>
   );
+}
+
+/** entries worth bookmarking: anything with substance, not the tiny markers */
+function bookmarkable(e: ParsedEntry): boolean {
+  return e.kind === "message" || e.kind === "compaction" || e.kind === "branch_summary";
 }
 
 function EntryView({
@@ -137,7 +172,7 @@ function EntryView({
 
 function UserEntry({ e }: { e: ParsedEntry }) {
   return (
-    <div className="rounded-lg border border-hairline bg-panel/60 px-4 py-3">
+    <div className="tv-surface rounded-xl px-5 py-4">
       <div className="mb-1 flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
         <span>Prompt</span>
         <Hint text="What you typed — your request to the assistant." />
@@ -151,7 +186,7 @@ function UserEntry({ e }: { e: ParsedEntry }) {
 
 function CustomMessageEntry({ e }: { e: ParsedEntry }) {
   return (
-    <div className="rounded-lg border border-hairline bg-panel/60 px-4 py-3">
+    <div className="tv-surface rounded-xl px-5 py-4">
       <div className="mb-1 font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
         custom · {e.customType ?? "extension"}
       </div>

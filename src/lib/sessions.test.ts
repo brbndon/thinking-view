@@ -13,12 +13,16 @@ import { join } from "node:path";
 
 // Must be set before the module is imported: SESSION_DIR is read at load time.
 process.env.PI_SESSIONS_DIR = mkdtempSync(join(tmpdir(), "thinking-view-test-"));
+// Fast watcher poll so the watcher tests don't wait on the production 1500ms
+// cadence (createSessionWatcher reads this at call time).
+process.env.PI_WATCH_POLL_MS = "50";
 const DIR = process.env.PI_SESSIONS_DIR;
 const REL = "sub/session.jsonl";
 const FILE = join(DIR, REL);
 
-const { readEntries, listSessions, getSession, createSessionWatcher } =
+const { readEntries, listSessions, getSession, createSessionWatcher, freezeSessionAt } =
   await import("./sessions.ts");
+const { computeDivergences } = await import("./divergence.ts");
 const { encodeSessionId, decodeSessionId } = await import("./ids.ts");
 const { buildDemoSession } = await import("./demo.ts");
 const { demoSessionJsonl } = await import("./sample.ts");
@@ -226,21 +230,21 @@ test("watcher: snapshot, append, split-line, truncation reset, recreate reset, c
 
   // plain append -> delta
   appendFileSync(wfile, entry({ type: "message", id: "w0000002", parentId: "w0000001", timestamp: "2026-01-01T00:00:02.000Z", message: { role: "user", content: "two" } }) + "\n");
-  await sleep(2600);
+  await sleep(250);
   assert.ok(events.some((e) => !e.reset && e.ids.includes("w0000002")), "append delivered as delta");
 
   // split-line write -> reassembled, delivered exactly once
   const line3 = entry({ type: "message", id: "w0000003", parentId: "w0000002", timestamp: "2026-01-01T00:00:03.000Z", message: { role: "user", content: "three three three" } });
   appendFileSync(wfile, line3.slice(0, 30));
-  await sleep(2300);
+  await sleep(200);
   appendFileSync(wfile, line3.slice(30) + "\n");
-  await sleep(2600);
+  await sleep(250);
   const deltas3 = events.filter((e) => e.ids.includes("w0000003")).length;
   assert.equal(deltas3, 1, "split line delivered exactly once");
 
   // truncation + rewrite (shorter) -> authoritative reset, no stale entries
   writeFileSync(wfile, hdr() + "\n" + entry({ type: "message", id: "w9000001", parentId: null, timestamp: "2026-01-01T00:00:09.000Z", message: { role: "user", content: "fresh" } }) + "\n");
-  await sleep(2600);
+  await sleep(250);
   const trunc = events.filter((e) => e.ids.includes("w9000001"));
   assert.equal(trunc.length, 1, "truncation re-read delivered");
   assert.equal(trunc[0]?.reset, true, "truncation must be a reset (snapshot)");
@@ -248,7 +252,7 @@ test("watcher: snapshot, append, split-line, truncation reset, recreate reset, c
 
   // in-place rewrite that GROWS the file (same inode, content replaced) -> reset
   writeFileSync(wfile, hdr() + "\n" + entry({ type: "message", id: "w8500001", parentId: null, timestamp: "2026-01-01T00:00:11.000Z", message: { role: "user", content: "X".repeat(3000) } }) + "\n");
-  await sleep(2600);
+  await sleep(250);
   const grow = events.filter((e) => e.ids.includes("w8500001"));
   assert.equal(grow.length, 1, "in-place rewrite delivered");
   assert.equal(grow[0]?.reset, true, "in-place rewrite must be a reset (snapshot)");
@@ -256,14 +260,14 @@ test("watcher: snapshot, append, split-line, truncation reset, recreate reset, c
 
   // unlink + recreate with a LARGER file -> authoritative reset, no head-skip
   rmSync(wfile);
-  await sleep(2300);
+  await sleep(200);
   writeFileSync(
     wfile,
     hdr() + "\n" +
       entry({ type: "message", id: "w8000001", parentId: null, timestamp: "2026-01-01T00:00:12.000Z", message: { role: "user", content: "Y".repeat(3000) } }) + "\n" +
       entry({ type: "message", id: "w8000002", parentId: "w8000001", timestamp: "2026-01-01T00:00:13.000Z", message: { role: "user", content: "tail" } }) + "\n",
   );
-  await sleep(2600);
+  await sleep(250);
   const rec = events.filter((e) => e.ids.includes("w8000001"));
   assert.equal(rec.length, 1, "recreated file re-read from the top");
   assert.equal(rec[0]?.reset, true, "recreation must be a reset (snapshot)");
@@ -271,14 +275,14 @@ test("watcher: snapshot, append, split-line, truncation reset, recreate reset, c
 
   // no events while the file is untouched
   const idle = events.length;
-  await sleep(3500);
+  await sleep(400);
   assert.equal(events.length, idle, "no events while unchanged");
 
   // cleanup stops events
   stop();
   const afterStop = events.length;
   appendFileSync(wfile, entry({ type: "message", id: "w7000001", parentId: "w8000002", timestamp: "2026-01-01T00:00:14.000Z", message: { role: "user", content: "ignored" } }) + "\n");
-  await sleep(2600);
+  await sleep(250);
   assert.equal(events.length, afterStop, "no events after cleanup");
 });
 
@@ -317,11 +321,58 @@ test("demo fixture: parseSession round-trip reproduces the same stats and tree",
   assert.deepEqual(rt.providers, demo.providers);
   assert.equal(rt.hasBranches, demo.hasBranches);
   assert.equal(rt.name, demo.name);
+  assert.deepEqual(rt.signatures, demo.signatures, "signatures survive the JSONL round-trip");
+  assert.deepEqual(rt.process, demo.process, "process survives the JSONL round-trip");
   assert.equal(rt.firstPrompt, demo.firstPrompt);
   assert.equal(rt.updatedAt, demo.updatedAt);
-  assert.equal(rt.entries.length, demo.entries.length + 1, "session_info entry added");
+  assert.equal(rt.entries.length, demo.entries.length, "session_info entry is part of the fixture");
   assert.ok(rt.entries.find((x) => x.id === "e11")?.onMain, "leaf e11 stays on main");
   const demoMain = demo.entries.filter((x) => x.onMain).map((x) => x.id);
-  const rtMain = rt.entries.filter((x) => x.onMain && x.id !== "si000001").map((x) => x.id);
+  const rtMain = rt.entries.filter((x) => x.onMain).map((x) => x.id);
   assert.deepEqual(rtMain, demoMain, "main-branch chain identical after round-trip");
+  // real-format branch_summary: abandoned b1 branch is eliminated
+  const divs = computeDivergences(demo.entries);
+  const abandoned = divs.find((d) => d.rootId === "b1");
+  assert.ok(abandoned, "demo has the CSS detour branch");
+  assert.equal(abandoned.hasSummary, true, "real-layout summary closes b1");
+});
+
+test("freezeSessionAt: truncates, recomputes stats, does not mutate cache", () => {
+  const rel = "freeze-test/sample.jsonl";
+  mkdirSync(join(DIR, "freeze-test"), { recursive: true });
+  writeFileSync(join(DIR, rel), demoSessionJsonl());
+  const full = getSession(rel);
+  assert.ok(full);
+  const fullEntryCount = full.entries.length;
+  const fullMessages = full.messageCount;
+  const fullOffMain = full.signatures.offMainEntries;
+
+  // freeze at e5 — before the abandoned branch and the rest of the session
+  const frozen = freezeSessionAt(full, "e5");
+  assert.ok(frozen);
+  assert.equal(frozen.entries[frozen.entries.length - 1].id, "e5");
+  assert.ok(frozen.entries.length < fullEntryCount);
+  assert.ok(
+    frozen.messageCount < fullMessages,
+    "messageCount must be recomputed over the prefix, not leaked from the full session",
+  );
+  assert.ok(
+    frozen.signatures.offMainEntries <= fullOffMain,
+    "signatures must be recomputed over the frozen prefix",
+  );
+  assert.ok(frozen.process, "process recomputed on the freeze");
+  assert.ok(
+    frozen.process.label === "clean" || frozen.process.label === "messy" || frozen.process.label === "looping",
+  );
+  // main branch recomputed: at e5 the leaf is e5, so e5 is on main
+  assert.equal(frozen.entries.find((e) => e.id === "e5")?.onMain, true);
+
+  // cache not mutated — full fetch still has all entries and original stats
+  const again = getSession(rel);
+  assert.ok(again);
+  assert.equal(again.entries.length, fullEntryCount);
+  assert.equal(again.messageCount, fullMessages);
+  assert.equal(again.signatures.offMainEntries, fullOffMain);
+
+  assert.equal(freezeSessionAt(full, "does-not-exist"), null);
 });

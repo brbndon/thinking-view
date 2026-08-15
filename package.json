@@ -2,6 +2,7 @@
   "name": "thinking-view",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Read-only inspector for pi session files — browse conversations, watch live sessions, and read the model's reasoning as ember-glow blocks.",
   "author": "Branalytic",
   "engines": {
@@ -12,7 +13,7 @@
     "build": "next build",
     "start": "next start -H 127.0.0.1",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test src/lib/*.test.ts",
+    "test": "node --experimental-strip-types --import ./test/hooks.mjs --test src/lib/*.test.ts",
     "sample": "node --experimental-strip-types scripts/generate-sample.ts"
   },
   "dependencies": {

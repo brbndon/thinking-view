@@ -16,7 +16,7 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="mb-10">
+    <section className="mb-14">
       <p className="mb-1 font-mono text-[10px] uppercase tracking-[0.16em] text-ember-dim">
         {overline}
       </p>
@@ -32,7 +32,7 @@ function Section({
 
 function Term({ name, children }: { name: string; children: React.ReactNode }) {
   return (
-    <div className="rounded-lg border border-hairline bg-panel/50 px-4 py-2.5">
+    <div className="tv-surface rounded-xl px-4 py-3">
       <dt className="font-mono text-[11px] uppercase tracking-[0.12em] text-ember-dim">
         {name}
       </dt>
@@ -56,10 +56,10 @@ function Step({ n, children }: { n: number; children: React.ReactNode }) {
 
 export default function GuidePage() {
   return (
-    <main className="mx-auto max-w-2xl px-5 pb-24">
+    <main className="tv-shell mx-auto max-w-3xl px-5 pb-24 sm:px-8">
       {/* top bar */}
-      <header className="sticky top-0 z-10 -mx-5 mb-8 border-b border-hairline bg-ink/85 px-5 py-3 backdrop-blur">
-        <div className="flex items-center gap-4">
+      <header className="tv-chrome sticky top-0 z-10 -mx-5 mb-14 border-b px-5 py-4 sm:-mx-8 sm:px-8">
+        <div className="mx-auto flex max-w-3xl items-center gap-4">
           <Link
             href="/"
             className="font-mono text-[12px] text-faint transition-colors hover:text-inktext"
@@ -73,7 +73,8 @@ export default function GuidePage() {
         </div>
       </header>
 
-      <h1 className="font-sans text-[26px] font-semibold leading-tight text-inktext">
+      <p className="tv-eyebrow mb-4 font-mono text-[10px] text-ember-dim">field guide</p>
+      <h1 className="tv-display text-[clamp(2.25rem,6vw,4rem)] font-semibold text-inktext">
         How to read this site
       </h1>
       <p className="mt-3 font-serif text-[16.5px] italic leading-relaxed text-mute">
@@ -126,13 +127,43 @@ export default function GuidePage() {
             messages it has, roughly how much text passed through it (tokens),
             its estimated cost, and a small bar showing how much of the
             assistant&apos;s writing was private reasoning — the{" "}
-            <em>&ldquo;% thought&rdquo;</em> meter.
+            <em>&ldquo;% thought&rdquo;</em> meter. Rows also show a process
+            label (
+            <span className="text-ok">clean</span> /{" "}
+            <span className="text-ember">messy</span> /{" "}
+            <span className="text-err">looping</span>
+            ), chips for failed calls, redos, recoveries, and file churn when
+            those counts are above zero, a harvested mark when a Harvest report
+            exists, and a Harvest button.
           </p>
           <p>
             The search box filters by the text of your prompts. The colored
             chips below it filter by model, and the dropdown filters by project.
-            A <span className="text-ember-dim">live</span> badge means that
-            conversation is still being written right now.
+            You can also filter by process health and hide sessions that already
+            have a Harvest report. A{" "}
+            <span className="text-ember-dim">live</span> badge means that
+            conversation is still being written right now.{" "}
+            <span className="text-ok">clean</span> is not a compliment about the
+            answer — it only describes the tool loop.
+          </p>
+        </Section>
+
+        <Section overline="harvest" title="Turning a session into a skill">
+          <p>
+            Harvest copies a prompt you paste into a new local assistant
+            session. That assistant reads this site, judges whether the
+            model actually did what you asked, and — only if the session
+            earned it — drafts a SKILL.md. It then saves the report back
+            here. If the save does not land, paste the report on the
+            session page.
+          </p>
+          <p>
+            <span className="text-ok">clean</span>,{" "}
+            <span className="text-ember">messy</span>, and{" "}
+            <span className="text-err">looping</span> describe the tool
+            loop — failed calls, repeated commands, recoveries — not
+            whether the answer was right. A clean session can still have
+            missed the question. Harvest is what decides that.
           </p>
         </Section>
 
@@ -310,6 +341,47 @@ export default function GuidePage() {
           </div>
         </Section>
 
+        <Section overline="branches" title="Divergence map">
+          <p>
+            When the assistant explored an alternate path and left it behind,
+            a <span className="text-inktext">divergence map</span> appears
+            above the transcript. Each card is one abandoned branch: where it
+            forked, how big it was, the tools it used, and whether pi cleanly{" "}
+            <em>eliminated</em> it (a branch summary closed it) or silently{" "}
+            <em>starved</em> it (never resolved). The{" "}
+            <span className="text-inktext">fork ↷</span> button on a card
+            jumps to the moment the path left the main branch (always visible
+            in the main view).
+          </p>
+        </Section>
+
+        <Section overline="bookmarks" title="Save-states">
+          <p>
+            The <span className="text-ember">⚑</span> on any message, compaction,
+            or branch summary bookmarks that moment as a{" "}
+            <span className="text-inktext">save-state</span>. Bookmarks live in
+            this browser only — never in your session files. From the
+            save-states panel you can jump back to a moment, or copy a prompt
+            that hands a <em>frozen</em> transcript to a new agent session:
+          </p>
+          <div className="space-y-2">
+            <p>
+              · <span className="text-inktext">what next?</span> — the
+              counterfactual duel: the agent sees the transcript only up to the
+              bookmark, proposes the move the assistant should have made, then
+              compares against what actually happened.
+            </p>
+            <p>
+              · <span className="text-inktext">continue</span> — resume the work
+              from that exact point, as if the session had ended there.
+            </p>
+          </div>
+          <p>
+            On a phone the ⚑ is always visible; on a desktop with a mouse it
+            appears when you hover an entry.
+          </p>
+        </Section>
+
         <Section overline="privacy" title="Your data stays on your computer">
           <p>
             Everything is local. Session files live in a folder on your
@@ -413,7 +485,13 @@ export default function GuidePage() {
             </Term>
             <Term name="branch">
               An alternate path the assistant explored and then left behind. The{" "}
-              <em>main branch</em> is the path that led to the final result.
+              <em>main branch</em> is the path that led to the final result. The
+              divergence map lists every abandoned branch in the session.
+            </Term>
+            <Term name="save-state">
+              A bookmark you place on a moment in the transcript. Stored only in
+              this browser. Used to jump back, continue the work from that point,
+              or duel the transcript with the future hidden.
             </Term>
             <Term name="live session">
               A session pi is still writing. The page follows it in real time.

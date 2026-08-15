@@ -4,6 +4,7 @@
  * have real pi sessions. Client-safe: only plain data + computeTree.
  */
 import { computeTree } from "./tree.ts";
+import { computeEntryStats } from "./stats.ts";
 import type { ParsedEntry, ParsedSession, Usage } from "./sessions";
 
 const T0 = "2025-06-01T09:12:00Z";
@@ -75,7 +76,7 @@ export function buildDemoSession(): ParsedSession {
     // e4 — assistant edits the file
     {
       id: "e4",
-      parentId: "e2",
+      parentId: "e3", // the tool result feeds the next step (e3 stays on the main branch)
       timestamp: at(2),
       kind: "message",
       role: "assistant",
@@ -154,10 +155,23 @@ export function buildDemoSession(): ParsedSession {
         "The build failure confirms the variable approach was the right call. Reverting to the plan: toggle + data-theme attribute. No need to fix the CSS file since we're not using it.",
       text: "Build failed on the unescaped selector — dropping this approach and going back to the data-theme plan.",
     },
-    // e6 — mid-session model switch
+    // e10 — branch_summary in real pi layout: appended immediately after the
+    // abandoned leaf (b3), with parentId/fromId = navigation target (e5),
+    // never the abandoned root b1.
+    {
+      id: "e10",
+      parentId: "e5",
+      timestamp: at(2.9),
+      kind: "branch_summary",
+      fromId: "e5",
+      summary:
+        "An alternate approach (defining the dark palette in a new CSS file and swapping stylesheets) was explored and abandoned: the build failed on an unescaped selector, and the variable-based approach was simpler anyway.",
+      usage: usage(2_900, 240, 0.003),
+    },
+    // e6 — mid-session model switch (continues from the summary on main)
     {
       id: "e6",
-      parentId: "e5",
+      parentId: "e10",
       timestamp: at(3),
       kind: "model_change",
       modelId: "openrouter/deepseek-v4-flash",
@@ -197,20 +211,19 @@ export function buildDemoSession(): ParsedSession {
         "Earlier context covered the app's styling conventions and a short detour into an alternative CSS-variable approach that was rejected because the build failed. The accepted plan: a useTheme hook with localStorage persistence.",
       usage: usage(6_100, 500, 0.006),
     },
-    // e10 — branch summary: why the other approach was dropped
+    // session_info — pi writes one on rename; kept off the main branch
+    // id is 8-char hex to match pi's generateId shape
     {
-      id: "e10",
+      id: "a1b2c3d4",
       parentId: "e9",
-      timestamp: at(5.5),
-      kind: "branch_summary",
-      summary:
-        "An alternate approach (defining the dark palette in a new CSS file and swapping stylesheets) was explored and abandoned: the build failed on an unescaped selector, and the variable-based approach was simpler anyway.",
-      usage: usage(2_900, 240, 0.003),
+      timestamp: at(5.8),
+      kind: "session_info",
+      name: "Add a dark mode toggle to the settings screen",
     },
     // e11 — milestone label (final entry: the session leaf)
     {
       id: "e11",
-      parentId: "e10",
+      parentId: "e9",
       timestamp: at(6),
       kind: "label",
       label: "dark-mode-v1",
@@ -218,44 +231,7 @@ export function buildDemoSession(): ParsedSession {
   ];
 
   const entries = computeTree(E as ParsedEntry[]);
-
-  // stats — mirror parseSession's aggregation
-  const models = new Set<string>();
-  const providers = new Set<string>();
-  let messageCount = 0;
-  let toolCallCount = 0;
-  let thinkingChars = 0;
-  let responseChars = 0;
-  let tokensIn = 0;
-  let tokensOut = 0;
-  let cost = 0;
-  for (const e of E) {
-    if (e.kind === "message" && e.role) messageCount++;
-    if (e.role === "assistant") {
-      if (e.model) models.add(e.model);
-      if (e.provider) providers.add(e.provider);
-      if (e.usage) {
-        tokensIn += e.usage.input + (e.usage.cacheRead ?? 0) + (e.usage.cacheWrite ?? 0);
-        tokensOut += e.usage.output ?? 0;
-        cost += e.usage.cost?.total ?? 0;
-      }
-      if (e.thinking) thinkingChars += e.thinking.length;
-      if (e.text) responseChars += e.text.length;
-    }
-    if (e.role === "toolResult" && e.usage) {
-      tokensIn += e.usage.input + (e.usage.cacheRead ?? 0) + (e.usage.cacheWrite ?? 0);
-      tokensOut += e.usage.output ?? 0;
-      cost += e.usage.cost?.total ?? 0;
-    }
-    if ((e.kind === "compaction" || e.kind === "branch_summary") && e.usage) {
-      tokensIn += e.usage.input + (e.usage.cacheRead ?? 0) + (e.usage.cacheWrite ?? 0);
-      tokensOut += e.usage.output ?? 0;
-      cost += e.usage.cost?.total ?? 0;
-    }
-    if (e.toolCalls?.length) toolCallCount += e.toolCalls.length;
-    if (e.kind === "model_change" && e.modelId) models.add(e.modelId);
-  }
-
+  const stats = computeEntryStats(entries);
   const first = E[0]?.timestamp ?? T0;
   const last = E[E.length - 1]?.timestamp ?? T0;
 
@@ -264,22 +240,24 @@ export function buildDemoSession(): ParsedSession {
     relPath: "demo/sample.jsonl",
     filePath: "demo/sample.jsonl (synthetic)",
     cwd: "~/projects/trail-runner",
-    createdAt: first,
-    updatedAt: last,
-    name: "Add a dark mode toggle to the settings screen",
-    firstPrompt: E[0].text,
-    models: [...models],
-    providers: [...providers],
-    messageCount,
-    assistantCount: E.filter((e) => e.role === "assistant").length,
-    toolCallCount,
-    thinkingBlocks: E.filter((e) => e.thinking).length,
-    thinkingChars,
-    responseChars,
-    tokensIn,
-    tokensOut,
-    cost,
-    hasBranches: entries.some((e) => !e.onMain),
+    createdAt: stats.createdAt || first,
+    updatedAt: stats.updatedAt || last,
+    name: stats.name ?? "Add a dark mode toggle to the settings screen",
+    firstPrompt: stats.firstPrompt ?? E[0].text,
+    models: stats.models,
+    providers: stats.providers,
+    messageCount: stats.messageCount,
+    assistantCount: stats.assistantCount,
+    toolCallCount: stats.toolCallCount,
+    thinkingBlocks: stats.thinkingBlocks,
+    thinkingChars: stats.thinkingChars,
+    responseChars: stats.responseChars,
+    tokensIn: stats.tokensIn,
+    tokensOut: stats.tokensOut,
+    cost: stats.cost,
+    hasBranches: stats.hasBranches,
+    signatures: stats.signatures,
+    process: stats.process,
     fileSize: 0,
     entries,
   };
