@@ -4,6 +4,7 @@ import os from "os";
 import path from "path";
 import { computeTree } from "./tree.ts";
 import type { FailureSignatures } from "./signatures.ts";
+import type { ProcessScore } from "./process.ts";
 import { computeEntryStats } from "./stats.ts";
 
 /**
@@ -140,6 +141,7 @@ export interface ParsedSession {
   hasBranches: boolean;
   /** deterministic failure signals for cross-session pattern mining */
   signatures: FailureSignatures;
+  process: ProcessScore;
   fileSize: number;
   entries: ParsedEntry[];
 }
@@ -317,6 +319,7 @@ export function freezeSessionAt(
     name: stats.name ?? session.name,
     hasBranches: stats.hasBranches,
     signatures: stats.signatures,
+    process: stats.process,
     // createdAt stays the session start; updatedAt is the freeze point
     updatedAt: stats.updatedAt || session.updatedAt,
   };
@@ -368,6 +371,7 @@ function parseSession(relPath: string, filePath: string): ParsedSession {
     cost: stats.cost,
     hasBranches: stats.hasBranches,
     signatures: stats.signatures,
+    process: stats.process,
     fileSize: 0, // set by loadSession from stat
     entries,
   };

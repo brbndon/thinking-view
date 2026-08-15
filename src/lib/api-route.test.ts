@@ -29,6 +29,8 @@ test("route: full session returns entries and stats", async () => {
   assert.ok(body.entries.length > 0);
   assert.ok(typeof body.messageCount === "number");
   assert.ok(body.signatures, "signatures present");
+  assert.ok(body.process, "process present");
+  assert.ok(["clean", "messy", "looping"].includes(body.process.label));
 });
 
 test("route: ?until truncates and recomputes stats (no full-session leak)", async () => {
@@ -47,6 +49,7 @@ test("route: ?until truncates and recomputes stats (no full-session leak)", asyn
     frozen.signatures.offMainEntries <= full.signatures.offMainEntries,
     "signatures recomputed over the prefix",
   );
+  assert.ok(frozen.process, "process recomputed over the prefix");
   assert.equal(frozen.createdAt, full.createdAt, "identity preserved");
 });
 

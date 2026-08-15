@@ -4,6 +4,7 @@
  * freezes, and the demo fixture so no surface can drift from the parser.
  */
 import { computeFailureSignatures, type FailureSignatures } from "./signatures.ts";
+import { scoreProcess, type ProcessScore } from "./process.ts";
 import type { ParsedEntry } from "./sessions.ts";
 
 export interface EntryStats {
@@ -22,6 +23,7 @@ export interface EntryStats {
   name?: string;
   hasBranches: boolean;
   signatures: FailureSignatures;
+  process: ProcessScore;
   createdAt: string;
   updatedAt: string;
 }
@@ -81,6 +83,7 @@ export function computeEntryStats(entries: ParsedEntry[]): EntryStats {
   const first = entries[0]?.timestamp ?? "";
   const last = entries.length ? entries[entries.length - 1].timestamp : first;
 
+  const signatures = computeFailureSignatures(entries);
   return {
     models: [...models],
     providers: [...providers],
@@ -96,7 +99,8 @@ export function computeEntryStats(entries: ParsedEntry[]): EntryStats {
     firstPrompt,
     name,
     hasBranches: entries.some((x) => !x.onMain),
-    signatures: computeFailureSignatures(entries),
+    signatures,
+    process: scoreProcess(signatures),
     createdAt: first,
     updatedAt: last,
   };

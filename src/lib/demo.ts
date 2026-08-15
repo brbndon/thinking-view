@@ -257,6 +257,7 @@ export function buildDemoSession(): ParsedSession {
     cost: stats.cost,
     hasBranches: stats.hasBranches,
     signatures: stats.signatures,
+    process: stats.process,
     fileSize: 0,
     entries,
   };

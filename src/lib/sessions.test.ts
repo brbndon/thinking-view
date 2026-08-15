@@ -322,6 +322,7 @@ test("demo fixture: parseSession round-trip reproduces the same stats and tree",
   assert.equal(rt.hasBranches, demo.hasBranches);
   assert.equal(rt.name, demo.name);
   assert.deepEqual(rt.signatures, demo.signatures, "signatures survive the JSONL round-trip");
+  assert.deepEqual(rt.process, demo.process, "process survives the JSONL round-trip");
   assert.equal(rt.firstPrompt, demo.firstPrompt);
   assert.equal(rt.updatedAt, demo.updatedAt);
   assert.equal(rt.entries.length, demo.entries.length, "session_info entry is part of the fixture");
@@ -358,6 +359,10 @@ test("freezeSessionAt: truncates, recomputes stats, does not mutate cache", () =
   assert.ok(
     frozen.signatures.offMainEntries <= fullOffMain,
     "signatures must be recomputed over the frozen prefix",
+  );
+  assert.ok(frozen.process, "process recomputed on the freeze");
+  assert.ok(
+    frozen.process.label === "clean" || frozen.process.label === "messy" || frozen.process.label === "looping",
   );
   // main branch recomputed: at e5 the leaf is e5, so e5 is on main
   assert.equal(frozen.entries.find((e) => e.id === "e5")?.onMain, true);
