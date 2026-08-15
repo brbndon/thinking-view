@@ -189,6 +189,7 @@ test("sessionPrompt: harvest scores fit then emits a skill or stops, and POSTs t
   assert.match(p, /DELETE THIS SECTION BEFORE SAVING/);
   assert.match(p, /at most 8 rules/);
   assert.match(p, /POST http:\/\/127\.0\.0\.1:3000\/api\/distills/);
+  assert.match(p, /POST \/api\/distills is the allowed write/);
   assert.match(p, /"variant": "Harvest"/);
   assert.match(p, /"sessionId": "abc_123"/);
   assert.match(p, /If the POST fails, print the full report/);

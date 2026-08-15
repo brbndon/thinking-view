@@ -50,7 +50,13 @@ export function HarvestPanel({
     if (!res.ok) return false;
     const { distills } = (await res.json()) as { distills: ListItem[] };
     const hit = distills.find((d) => d.variant === HARVEST_VARIANT);
-    if (!hit) return false;
+    if (!hit) {
+      if (opts === undefined) {
+        setPhase("none");
+        setDetail(null);
+      }
+      return false;
+    }
     if (opts?.ignoreId != null && hit.id === opts.ignoreId) return false;
     const full = await fetch(`/api/distills/${encodeURIComponent(hit.id)}`);
     if (!full.ok) return false;

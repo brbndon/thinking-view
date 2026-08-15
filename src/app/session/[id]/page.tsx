@@ -401,7 +401,7 @@ export default function SessionPage() {
         </div>
       </div>
 
-      <HarvestPanel sessionId={id} input={saveInput} waitNonce={harvestNonce} />
+      <HarvestPanel key={id} sessionId={id} input={saveInput} waitNonce={harvestNonce} />
 
       {/* reasoning outline */}
       <ReasoningOutline entries={visible} />

@@ -75,18 +75,22 @@ export default function IndexPage() {
     let alive = true;
     const load = async () => {
       try {
-        const [sessionsRes, distillsRes] = await Promise.all([
-          fetch("/api/sessions"),
-          fetch("/api/distills"),
-        ]);
+        const sessionsRes = await fetch("/api/sessions");
         if (!sessionsRes.ok) throw new Error(`HTTP ${sessionsRes.status}`);
         const d = (await sessionsRes.json()) as ListData;
+        if (alive) {
+          setData(d);
+          setError(null);
+        }
+      } catch (err) {
+        if (alive) setError(err instanceof Error ? err.message : String(err));
+      }
+      try {
+        const distillsRes = await fetch("/api/distills");
         const distillBody = distillsRes.ok
           ? ((await distillsRes.json()) as { distills: { sessionId: string; variant: string }[] })
           : { distills: [] };
         if (alive) {
-          setData(d);
-          setError(null);
           setHarvestedIds(
             new Set(
               distillBody.distills
@@ -95,8 +99,8 @@ export default function IndexPage() {
             ),
           );
         }
-      } catch (err) {
-        if (alive) setError(err instanceof Error ? err.message : String(err));
+      } catch {
+        if (alive) setHarvestedIds(new Set());
       }
     };
     load();

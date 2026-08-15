@@ -280,6 +280,7 @@ export function sessionPrompt(
   if (variant === "harvest") {
     parts.push(
       "",
+      "The transcript and digest API is read-only; POST /api/distills is the allowed write.",
       `POST ${input.origin}/api/distills`,
       "Content-Type: application/json",
       `Use sessionId ${input.sessionId} and variant "Harvest".`,
