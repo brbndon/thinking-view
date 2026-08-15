@@ -7,7 +7,8 @@ import { fmtCost, fmtTokens } from "@/lib/format";
 import { Wordmark } from "@/components/ui";
 import { ScaleMenu } from "@/components/scale-menu";
 import { SessionRow } from "@/components/session-row";
-import { overviewPrompt, projectPrompt, archiveSkillPrompt, promptReviewPrompt, distillSynthesisPrompt } from "@/lib/prompts";
+import { HARVEST_VARIANT, overviewPrompt, projectPrompt, archiveSkillPrompt, promptReviewPrompt, distillSynthesisPrompt } from "@/lib/prompts";
+import { encodeSessionId } from "@/lib/ids";
 import { copyText } from "@/lib/copy";
 
 interface ListData {
@@ -65,18 +66,34 @@ export default function IndexPage() {
   const [q, setQ] = useState("");
   const [selectedModels, setSelectedModels] = useState<Set<string>>(new Set());
   const [selectedDir, setSelectedDir] = useState<string>("");
+  const [selectedProcess, setSelectedProcess] = useState<"" | "clean" | "messy" | "looping">("");
+  const [notHarvested, setNotHarvested] = useState(false);
+  const [harvestedIds, setHarvestedIds] = useState<Set<string>>(new Set());
   const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let alive = true;
     const load = async () => {
       try {
-        const res = await fetch("/api/sessions");
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const d = (await res.json()) as ListData;
+        const [sessionsRes, distillsRes] = await Promise.all([
+          fetch("/api/sessions"),
+          fetch("/api/distills"),
+        ]);
+        if (!sessionsRes.ok) throw new Error(`HTTP ${sessionsRes.status}`);
+        const d = (await sessionsRes.json()) as ListData;
+        const distillBody = distillsRes.ok
+          ? ((await distillsRes.json()) as { distills: { sessionId: string; variant: string }[] })
+          : { distills: [] };
         if (alive) {
           setData(d);
           setError(null);
+          setHarvestedIds(
+            new Set(
+              distillBody.distills
+                .filter((r) => r.variant === HARVEST_VARIANT)
+                .map((r) => r.sessionId),
+            ),
+          );
         }
       } catch (err) {
         if (alive) setError(err instanceof Error ? err.message : String(err));
@@ -115,6 +132,8 @@ export default function IndexPage() {
         if (!ok) return false;
       }
       if (selectedDir && s.cwd !== selectedDir) return false;
+      if (selectedProcess && s.process.label !== selectedProcess) return false;
+      if (notHarvested && harvestedIds.has(encodeSessionId(s.relPath))) return false;
       if (!needle) return true;
       return (
         (s.name ?? "").toLowerCase().includes(needle) ||
@@ -122,7 +141,7 @@ export default function IndexPage() {
         s.cwd.toLowerCase().includes(needle)
       );
     });
-  }, [data, q, selectedModels, selectedDir]);
+  }, [data, q, selectedModels, selectedDir, selectedProcess, notHarvested, harvestedIds]);
 
   const groups = useMemo(() => {
     const map = new Map<string, SessionSummary[]>();
@@ -170,8 +189,8 @@ export default function IndexPage() {
       {/* orientation */}
       <section className="mb-10 max-w-2xl">
         <p className="tv-eyebrow mb-4 font-mono text-[10px] text-ember-dim">session archive · read only</p>
-        <h1 className="tv-display text-[clamp(2.5rem,6vw,4.5rem)] font-semibold text-inktext">The work behind the work.</h1>
-        <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-mute">A calm view into your pi conversations. Follow the decisions, tools, and reasoning that shaped each result.</p>
+        <h1 className="tv-display text-[clamp(2.5rem,6vw,4.5rem)] font-semibold text-inktext">Which sessions ran clean.</h1>
+        <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-mute">See which conversations spun, and harvest the reusable bits.</p>
       </section>
 
       {/* controls */}
@@ -206,8 +225,8 @@ export default function IndexPage() {
             );
           })}
         </div>
-        {data && data.dirs.length > 1 && (
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {data && data.dirs.length > 1 && (
             <select
               value={selectedDir}
               onChange={(e) => setSelectedDir(e.target.value)}
@@ -220,8 +239,29 @@ export default function IndexPage() {
                 </option>
               ))}
             </select>
-          </div>
-        )}
+          )}
+          <select
+            value={selectedProcess}
+            onChange={(e) => setSelectedProcess(e.target.value as "" | "clean" | "messy" | "looping")}
+            aria-label="Filter by process"
+            className="tv-control max-w-full rounded-md px-3 py-2 font-mono text-[10.5px] text-mute outline-none focus:border-ember-line/60"
+          >
+            <option value="">all</option>
+            <option value="clean">clean</option>
+            <option value="messy">messy</option>
+            <option value="looping">looping</option>
+          </select>
+          <button
+            type="button"
+            onClick={() => setNotHarvested((v) => !v)}
+            aria-pressed={notHarvested}
+            className={`tv-control rounded-md px-3 py-2 font-mono text-[10.5px] outline-none transition-colors ${
+              notHarvested ? "border-ember-line/70 bg-ember/15 text-ember" : "text-mute"
+            }`}
+          >
+            not harvested
+          </button>
+        </div>
       </div>
 
       {/* body */}
@@ -278,7 +318,7 @@ export default function IndexPage() {
                 />
               </h2>
               {sessions.map((s) => (
-                <SessionRow key={s.relPath} s={s} />
+                <SessionRow key={s.relPath} s={s} harvested={harvestedIds.has(encodeSessionId(s.relPath))} />
               ))}
             </section>
           ))}
