@@ -37,7 +37,7 @@ test("distill API: save returns 201 and the id", async () => {
 });
 
 test("distill API: list returns the report with a citation summary", async () => {
-  const res = await listGET();
+  const res = await listGET(new Request(listUrl));
   assert.equal(res.status, 200);
   const { distills } = (await res.json()) as {
     distills: { id: string; title: string; variant: string; model: string; chars: number; citation: { foundCount: number; unknownCount: number } }[];
@@ -52,7 +52,7 @@ test("distill API: list returns the report with a citation summary", async () =>
 });
 
 test("distill API: detail returns the text, full citation check, and entry ids", async () => {
-  const list = (await (await listGET()).json()).distills;
+  const list = (await (await listGET(new Request(listUrl))).json()).distills;
   const res = await itemGET(new Request(`${listUrl}/${list[0].id}`), {
     params: Promise.resolve({ id: list[0].id }),
   });
@@ -87,12 +87,33 @@ test("distill API: cross-origin writes are rejected", async () => {
     params: Promise.resolve({ id: "whatever" }),
   });
   assert.equal(del.status, 403);
-  const list = (await (await listGET()).json()).distills;
+  const list = (await (await listGET(new Request(listUrl))).json()).distills;
   assert.equal(list.length, 1, "only the legitimate save survived; rejected writes stored nothing");
 });
 
+test("distill API: ?sessionId= returns only that session's reports", async () => {
+  const res = await listGET(new Request(`${listUrl}?sessionId=${encodeURIComponent(SID)}`));
+  assert.equal(res.status, 200);
+  const { distills } = await res.json();
+  assert.ok(distills.length >= 1);
+  assert.ok(distills.every((d: { sessionId: string }) => d.sessionId === SID));
+});
+
+test("distill API: ?sessionId= of an unknown session returns an empty list, not all reports", async () => {
+  const res = await listGET(new Request(`${listUrl}?sessionId=no_such_session`));
+  assert.equal(res.status, 200);
+  const { distills } = await res.json();
+  assert.equal(distills.length, 0);
+});
+
+test("distill API: empty ?sessionId= is ignored and returns all", async () => {
+  const all = await (await listGET(new Request(listUrl))).json();
+  const empty = await (await listGET(new Request(`${listUrl}?sessionId=`))).json();
+  assert.equal(empty.distills.length, all.distills.length);
+});
+
 test("distill API: delete removes the report; unknown id 404s", async () => {
-  const list = (await (await listGET()).json()).distills;
+  const list = (await (await listGET(new Request(listUrl))).json()).distills;
   const id = list[0].id;
   const del = await DELETE(new Request(`${listUrl}/${id}`), {
     params: Promise.resolve({ id }),

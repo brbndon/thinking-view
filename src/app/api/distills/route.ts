@@ -19,30 +19,34 @@ const MAX_TEXT_CHARS = 1_000_000;
  * model?, text }. This is the app's only write surface; it writes to the
  * distill store (DISTILLS_DIR), never to session files.
  */
-export async function GET() {
-  const distills = listDistills().map((d) => {
-    let citation: { foundCount: number; unknownCount: number } | null = null;
-    const rel = decodeSessionId(d.sessionId);
-    if (rel && resolveSessionPath(rel)) {
-      const s = getSession(rel);
-      if (s) {
-        const c = verifyCitations(d.text, s.entries.map((e) => e.id));
-        citation = { foundCount: c.foundCount, unknownCount: c.unknownCount };
+export async function GET(req: Request) {
+  const sessionId = new URL(req.url).searchParams.get("sessionId");
+  const wanted = sessionId && sessionId.length > 0 ? sessionId : null;
+  const distills = listDistills()
+    .filter((d) => (wanted ? d.sessionId === wanted : true))
+    .map((d) => {
+      let citation: { foundCount: number; unknownCount: number } | null = null;
+      const rel = decodeSessionId(d.sessionId);
+      if (rel && resolveSessionPath(rel)) {
+        const s = getSession(rel);
+        if (s) {
+          const c = verifyCitations(d.text, s.entries.map((e) => e.id));
+          citation = { foundCount: c.foundCount, unknownCount: c.unknownCount };
+        }
       }
-    }
-    return {
-      id: d.id,
-      sessionId: d.sessionId,
-      relPath: d.relPath,
-      title: d.title,
-      cwd: d.cwd,
-      variant: d.variant,
-      model: d.model,
-      createdAt: d.createdAt,
-      chars: d.text.length,
-      citation,
-    };
-  });
+      return {
+        id: d.id,
+        sessionId: d.sessionId,
+        relPath: d.relPath,
+        title: d.title,
+        cwd: d.cwd,
+        variant: d.variant,
+        model: d.model,
+        createdAt: d.createdAt,
+        chars: d.text.length,
+        citation,
+      };
+    });
   return NextResponse.json({ distills });
 }
 
