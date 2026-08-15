@@ -21,7 +21,7 @@ const base = {
 };
 
 test("sessionPrompt: every variant points the agent at the local API and the digest", () => {
-  for (const v of ["explain", "intent", "resume", "postmortem", "skill", "wins", "review", "duel", "security", "notes"] as const) {
+  for (const v of ["explain", "intent", "resume", "postmortem", "skill", "wins", "review", "duel", "security", "notes", "harvest"] as const) {
     const p = sessionPrompt(base, v);
     assert.match(p, /http:\/\/127\.0\.0\.1:3000\/api\/sessions\/abc_123/);
     assert.match(p, /http:\/\/127\.0\.0\.1:3000\/api\/distill\/abc_123/);
@@ -167,6 +167,33 @@ test("sessionPrompt: win distillation extracts delivery, scores fit, then distil
   assert.match(p, /At most six/);
   assert.match(p, /Never invent a delivery/);
   assert.notEqual(p, sessionPrompt(base, "postmortem"));
+});
+
+test("sessionPrompt: harvest scores fit then emits a skill or stops, and POSTs the report", () => {
+  const p = sessionPrompt(base, "harvest");
+  assert.match(p, /http:\/\/127\.0\.0\.1:3000\/api\/distill\/abc_123/);
+  assert.match(p, /Fetch the digest first/);
+  assert.match(p, /REQUEST — quote each distinct user ask/);
+  assert.match(p, /DELIVERED — what left the session as real output/);
+  assert.match(p, /FIT — for the final request/);
+  assert.match(p, /complete \| partial \| missed \| wrong \| over-scoped/);
+  assert.match(p, /VERDICT/);
+  assert.match(p, /MOVES/);
+  assert.match(p, /COSTS/);
+  assert.match(p, /KEEP/);
+  assert.match(p, /nothing worth distilling/);
+  assert.match(p, /do not emit a skill/);
+  assert.match(p, /SKILL\.md/);
+  assert.match(p, /TRIGGER/);
+  assert.match(p, /NON-APPLICABILITY/);
+  assert.match(p, /DELETE THIS SECTION BEFORE SAVING/);
+  assert.match(p, /at most 8 rules/);
+  assert.match(p, /POST http:\/\/127\.0\.0\.1:3000\/api\/distills/);
+  assert.match(p, /"variant": "Harvest"/);
+  assert.match(p, /"sessionId": "abc_123"/);
+  assert.match(p, /If the POST fails, print the full report/);
+  assert.notEqual(p, sessionPrompt(base, "wins"));
+  assert.notEqual(p, sessionPrompt(base, "skill"));
 });
 
 test("sessionPrompt: prompt review scores the user's prompts against the thinking", () => {

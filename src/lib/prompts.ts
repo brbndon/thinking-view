@@ -17,7 +17,10 @@ export type SessionPromptVariant =
   | "skill"
   | "wins"
   | "review"
-  | "duel";
+  | "duel"
+  | "harvest";
+
+export const HARVEST_VARIANT = "Harvest";
 
 export interface SessionPromptInput {
   /** e.g. "http://127.0.0.1:3000" — use window.location.origin at runtime */
@@ -194,6 +197,39 @@ export const SESSION_PROMPT_VARIANTS: Record<
       "Keep it short, concrete, and jargon-free — someone skimming a changelog should get it.",
     ].join("\n"),
   },
+  harvest: {
+    label: HARVEST_VARIANT,
+    desc: "verdict against the request, then a skill if it earned one",
+    body: [
+      "Primary job: extract what the model DELIVERED and judge it against the USER'S REQUEST. Only then distill a reusable skill, and only if the session earned it.",
+      "Fetch the digest first (step 2 above) — it pairs each user prompt with the thinking, the answer, tool outcomes, and deterministic per-turn flags (including hadAnswer / closedWithAnswer). Fetch the full transcript only to follow up on a truncated field or an abandoned branch.",
+      "1. REQUEST — quote each distinct user ask (fenced blocks). Restate the target outcome in one line. If the user changed direction, mark which ask is the final target.",
+      "2. DELIVERED — what left the session as real output, not plans still in the thinking:",
+      "   - final answers (entry ids + short exact quotes)",
+      "   - files created/edited and material tool effects (entry ids + paths or command outcomes)",
+      "   - artifacts or handoffs the user could use without re-running the session",
+      "   Prefer assistantMessages.answer and successful tool results over thinking. hadAnswer / closedWithAnswer are answer-text flags only — tool-only delivery can still be complete when successful tools/edits match the ask; say so when those flags are false but tools shipped the work.",
+      "3. FIT — for the final request (and earlier asks if they still matter): complete | partial | missed | wrong | over-scoped. One short paragraph: which parts of the request the delivery satisfies, which it does not, and the evidence. Process signals (first-try success, recoveries, redos, failed calls, verificationMoves, editedThenVerified) support the judgment; they do not replace it.",
+      "4. VERDICT — good, mixed, or poor in one or two sentences. Matching delivery can be good even with messy process; a clean process that missed the ask is poor or mixed; over-scoped delivery (extra work beyond the ask) is mixed unless the user clearly welcomed the expansion. If FIT is missed/wrong (or the session is poor with nothing reusable), explain in one paragraph why there is nothing worth distilling, do not emit a skill, then skip to SAVE.",
+      "5. MOVES — only when the session earned a good or mixed verdict. At most six reasoning moves that caused the good delivery (or the strongest partial wins). Each as a short block:",
+      "   - THE MOVE — what the model decided or did.",
+      "   - EVIDENCE — entry ids plus a short exact quote.",
+      "   - WHY IT WORKED — the mechanism, in one sentence.",
+      "   - WHEN TO REUSE — the observable condition that should trigger the same move next time.",
+      "6. COSTS — redos, failed calls, dead ends, tokens, time, or over-scoping. Name the single cheapest improvement for the next similar request.",
+      "7. KEEP — one line each: which moves are general enough to become a skill or a prompt habit, and which were one-offs.",
+      "8. SKILL — only when VERDICT is good or mixed. Output ONE fenced markdown code block containing a complete SKILL.md, preceded by one line naming the skill and its save path (~/.pi/agent/skills/<name>/SKILL.md).",
+      "   Extraction rules: only patterns that repeat in this session or are clearly generalizable. Repeated wins become rules; repeated mistakes and recovery moves become safeguards. Exclude speculative one-off observations.",
+      "   Every rule and safeguard states: TRIGGER (when it applies), ACTION (what to do), and NON-APPLICABILITY (when it does not apply).",
+      "   Phrase rules positively — state the target behavior; keep a prohibition only for a hard guardrail.",
+      "   Never invent capabilities the session did not use.",
+      "   Frontmatter (must validate): name lowercase a-z, 0-9, hyphens only; 1-64 chars; no leading, trailing, or consecutive hyphens. description max 1024 chars; front-load one leading word and include explicit trigger phrasing (\"Use when...\").",
+      "   Structure: one short section naming the leading word; RULES; SAFEGUARDS; PROVENANCE at the end prefixed with \"DELETE THIS SECTION BEFORE SAVING:\", listing each rule's evidence (entry ids, quoted excerpts, proven/suggested). The skill body itself stays citation-free.",
+      "   Keep the file lean: no filler, no generic advice the agent would follow anyway, at most 8 rules and safeguards combined.",
+      "9. SAVE — after the report, POST it to the local corpus using the exact POST instructions at the end of this prompt. Do not ask the user to save it unless the POST fails.",
+      "Ground every claim in the digest/transcript; cite entry ids; quote outputs and reasoning exactly. Never invent a delivery; never smooth over a miss or inflate a win.",
+    ].join("\n"),
+  },
 };
 
 const SHARED_RULES = [
@@ -234,13 +270,24 @@ export function sessionPrompt(
   input: SessionPromptInput,
   variant: SessionPromptVariant,
 ): string {
-  return [
+  const parts = [
     preamble(input),
     "",
     SHARED_RULES,
     "",
     SESSION_PROMPT_VARIANTS[variant].body,
-  ].join("\n");
+  ];
+  if (variant === "harvest") {
+    parts.push(
+      "",
+      `POST ${input.origin}/api/distills`,
+      "Content-Type: application/json",
+      `Use sessionId ${input.sessionId} and variant "Harvest".`,
+      `Example body: {"sessionId": "${input.sessionId}", "variant": "Harvest", "model": "<reviewer model if known>", "text": "<full report>"}`,
+      "If the POST fails, print the full report so the user can paste it.",
+    );
+  }
+  return parts.join("\n");
 }
 
 /** Archive-level prompt for the session browser page. */
