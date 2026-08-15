@@ -14,6 +14,9 @@ import { ScaleMenu } from "@/components/scale-menu";
 import { Timeline } from "@/components/timeline";
 import { PromptMenu } from "@/components/prompt-menu";
 import { ExportMenu } from "@/components/export-menu";
+import { ProcessBadge } from "@/components/process-badge";
+import { HarvestButton } from "@/components/harvest-button";
+import { HarvestPanel } from "@/components/harvest-panel";
 import { ReasoningOutline } from "@/components/reasoning-outline";
 import { DivergenceMap } from "@/components/divergence-map";
 import { SaveStatesPanel, useSaveStates } from "@/components/save-states";
@@ -42,6 +45,7 @@ export default function SessionPage() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const pendingJump = useRef<string | null>(null);
   const { states, ids, toggle, remove, pruneToEntries } = useSaveStates(id);
+  const [harvestNonce, setHarvestNonce] = useState(0);
 
   const scrollToEntry = useCallback((entryId: string) => {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -291,6 +295,7 @@ export default function SessionPage() {
           {session.models.map((m) => (
             <ModelBadge key={m} model={m} />
           ))}
+          <ProcessBadge score={session.process} signatures={session.signatures} />
           <span className="font-mono text-[11px] text-faint">{fmtDate(session.createdAt)}</span>
           <span className="font-mono text-[11px] text-faint">·</span>
           <span className="font-mono text-[11px] text-faint">
@@ -335,6 +340,7 @@ export default function SessionPage() {
           />
         )}
         <div className="ml-auto flex items-center gap-2">
+          <HarvestButton input={saveInput} onCopied={() => setHarvestNonce((n) => n + 1)} />
           <PromptMenu
             sessionId={id}
             title={session.name ?? session.firstPrompt ?? "(untitled session)"}
@@ -394,6 +400,8 @@ export default function SessionPage() {
           </span>
         </div>
       </div>
+
+      <HarvestPanel sessionId={id} input={saveInput} waitNonce={harvestNonce} />
 
       {/* reasoning outline */}
       <ReasoningOutline entries={visible} />
