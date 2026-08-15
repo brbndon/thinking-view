@@ -91,6 +91,27 @@ test("distill API: cross-origin writes are rejected", async () => {
   assert.equal(list.length, 1, "only the legitimate save survived; rejected writes stored nothing");
 });
 
+test("distill API: 127.0.0.1 Origin allowed when Host matches (Next rewrites url to localhost)", async () => {
+  // Browser on 127.0.0.1:3000; Next may present req.url as localhost:3000.
+  const res = await POST(
+    new Request("http://localhost:3000/api/distills", {
+      method: "POST",
+      headers: {
+        Origin: "http://127.0.0.1:3000",
+        Host: "127.0.0.1:3000",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        sessionId: SID,
+        variant: "paste harvest",
+        model: "paste",
+        text: "Same-origin via Host header e2.",
+      }),
+    }),
+  );
+  assert.equal(res.status, 201);
+});
+
 test("distill API: ?sessionId= returns only that session's reports", async () => {
   const res = await listGET(new Request(`${listUrl}?sessionId=${encodeURIComponent(SID)}`));
   assert.equal(res.status, 200);

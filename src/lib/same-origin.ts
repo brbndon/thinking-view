@@ -14,7 +14,12 @@ export function isSameOrigin(req: Request): boolean {
   if (!origin) return true;
   if (origin === "null") return false;
   try {
-    return new URL(origin).host === new URL(req.url).host;
+    const originHost = new URL(origin).host;
+    // Prefer the Host header (what the client connected to). Next may rewrite
+    // req.url to localhost while the browser Origin stays 127.0.0.1.
+    const host = req.headers.get("host");
+    if (host && originHost === host) return true;
+    return originHost === new URL(req.url).host;
   } catch {
     return false;
   }
