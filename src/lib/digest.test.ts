@@ -30,6 +30,7 @@ function makeSession(entries: ParsedEntry[]): ParsedSession {
     cost: stats.cost,
     hasBranches: stats.hasBranches,
     signatures: stats.signatures,
+    process: stats.process,
     fileSize: 0,
     entries: tree,
   };
